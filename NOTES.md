@@ -1,0 +1,80 @@
+# ops-stack
+
+Central toolkit for managing and overseeing the full SDLC of a personal app ecosystem  - 
+infrastructure provisioning, deployment, and monitoring. Runs locally, on the owner's own
+machine.
+
+## Three-layer architecture
+
+1. **`ops-stack`** (this repo) - the control plane. Provisioning tooling, the deploy
+   orchestrator (Coolify), and read-only observability access. Runs locally.
+2. **`app-*`** - one GitHub repo + one dedicated Hetzner VPS per application (one app per
+   VPS). Each app is fully autonomous: independent of the other apps and of `ops-stack`'s
+   availability. Each app ships its own logs/metrics to the cloud and performs its own
+   database backups (PITR and LTR).
+3. **Cloud** - external, durable storage for telemetry and backups. `ops-stack` only *reads*
+   from this layer; apps write to it directly, never through `ops-stack`.
+
+## Core constraint - read this before proposing anything
+
+**`ops-stack` must never be on the critical path for production.** Turning off the machine
+`ops-stack` runs on must not affect: a running app, an app's ability to ship logs/metrics, or
+an app's ability to take backups. When scoping or reviewing work, flag anything that would
+make an app's uptime, telemetry, or backups depend on `ops-stack` being online.
+
+Deployment is the one exception worth naming explicitly: triggering a *new* deploy does
+require `ops-stack` (and the machine it runs on) to be up, since Coolify lives there. An
+already-deployed app keeps running and keeps collecting telemetry/backups with `ops-stack`
+fully offline - you just can't ship a new version until it's back.
+
+## Technology choices
+
+Decided in chat (2026-06-15), not yet implemented - see the open issues below.
+
+- **Compute**: Hetzner Cloud VPS, one per app (CX22-class, ~€4.35/mo each as of 2026-12).
+- **IaC**: Terraform provisions (VPS, Hetzner Cloud Firewall, network, B2 bucket); Ansible
+  configures what's installed on a VPS after creation (Docker, Coolify remote agent, Grafana
+  Alloy, WAL-G/pgBackRest + its scheduler).
+- **CI/CD**: CI entirely on GitHub Actions (build/test), in each `app-*` repo. CD (the actual
+  release) is triggered from `ops-stack`, which runs **Coolify** (self-hosted, free) as the
+  single deploy orchestrator for every app - no per-VPS deploy tooling. Coolify is exposed to
+  GitHub's webhooks via a **Cloudflare Tunnel** (no open port on the home network).
+- **App VPS shape**: every `app-*` VPS runs the same baseline agents (Coolify remote agent,
+  Grafana Alloy, backup agent) regardless of the app's internal stack. A shared Ansible role
+  provides this baseline. The apps themselves will usually (not necessarily) share one
+  internal stack: **Next.js + React + Node + Postgres**.
+- **Telemetry (logs + metrics)**: **Grafana Cloud** (hosted, free tier first: 10k active
+  series, 50GB each logs/traces/profiles, 14-day retention). Self-hosting Grafana/Loki/Mimir
+  locally was deliberately rejected - the ingest path needs an always-on, publicly reachable
+  service, which the local machine isn't. Per-app separation is via an `app` label set from
+  the provisioning variable, not via separate Grafana Cloud stacks (that would fragment the
+  free-tier quota). One Grafana stack, one dashboard templated with an `$app` picker variable
+  - adding app N+1 needs zero manual Grafana work.
+- **Backups (PITR + LTR)**: **Backblaze B2**, deliberately off-Hetzner for real
+  disaster-recovery isolation (a Hetzner-side incident must not take out backups too). WAL-G
+  or pgBackRest for continuous WAL archiving (PITR) plus periodic full dumps with a lifecycle
+  policy (LTR). B2 over Cloudflare R2: the backup workload's low, infrequent-restore egress
+  profile stays inside B2's free-egress-up-to-3x-storage allowance, so B2's cheaper per-GB
+  storage wins here.
+- **Network security - layered, not either/or**: Hetzner Cloud Firewall (network perimeter:
+  SSH restricted to the owner's IP, internal ports never public) + Cloudflare (L7 WAF/DDoS in
+  front of each app's public domain, once a domain exists to protect - not yet built).
+
+## Current status
+
+Fresh repository. No code yet. Five GitHub issues capture the minimal path to get one app
+running end-to-end (provisioned, deployable, observed, backed up), in dependency order:
+
+1. [#1](https://github.com/rootsher/ops-stack/issues/1) - Terraform: VPS + firewall on Hetzner
+2. [#2](https://github.com/rootsher/ops-stack/issues/2) - Coolify locally + Cloudflare Tunnel for GitHub webhooks
+3. [#3](https://github.com/rootsher/ops-stack/issues/3) - Ansible: shared agent baseline on the app VPS
+4. [#4](https://github.com/rootsher/ops-stack/issues/4) - Postgres PITR + LTR backups to Backblaze B2
+5. [#5](https://github.com/rootsher/ops-stack/issues/5) - Grafana Cloud + Alloy, per-app breakdown
+
+#3 depends on #1 and #2 (needs a VPS, and registers into Coolify). #4 and #5 only become
+meaningful once #3 is done (they need a real app/database running to back up or observe).
+
+Deliberately deferred, not in scope yet: Cloudflare Access on the tunnel, origin-locking the
+Hetzner firewall to Cloudflare's IP ranges, WAF rules beyond Cloudflare's managed defaults,
+per-app alerting, automated backup audits/restore-drills. Revisit once the above five are
+done and a real app exists to test them against.
