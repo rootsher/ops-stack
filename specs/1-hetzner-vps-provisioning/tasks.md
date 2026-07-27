@@ -33,11 +33,11 @@ Struktura z `plan.md` ("Project Structure"): `terraform/` w korzeniu repo, modu�
 **Purpose**: Szkielet katalogów Terraform i pliki wersji providera/Terraform, wspólne dla
 wszystkich User Stories.
 
-- [ ] T001 [P] Utwórz `terraform/.gitignore` wykluczający `.terraform/`, `*.tfstate*` oraz
+- [X] T001 [P] Utwórz `terraform/.gitignore` wykluczający `.terraform/`, `*.tfstate*` oraz
       `terraform.tfvars` (plan.md, Technical Context -> Storage; research.md sekcja 5)
-- [ ] T002 [P] Utwórz `terraform/versions.tf` (root) z `required_version >= 1.7` oraz
+- [X] T002 [P] Utwórz `terraform/versions.tf` (root) z `required_version >= 1.7` oraz
       `required_providers.hcloud` (`hetznercloud/hcloud`) (plan.md, Technical Context)
-- [ ] T003 [P] Utwórz `terraform/modules/app-vps/versions.tf` z tymi samymi
+- [X] T003 [P] Utwórz `terraform/modules/app-vps/versions.tf` z tymi samymi
       `required_version`/`required_providers.hcloud` co T002 (plan.md, Technical Context)
 
 **Checkpoint**: Szkielet katalogów i wersje providera gotowe - można zaczynać User Stories.
