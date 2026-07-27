@@ -1,7 +1,7 @@
 feature: 1-hetzner-vps-provisioning
 category: infrastructure
 mode: manual
-stage: specified
+stage: planned
 approvals:
   plan: pending
 issue: 1
