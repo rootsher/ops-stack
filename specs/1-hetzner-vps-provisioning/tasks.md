@@ -59,13 +59,14 @@ pokazuje utworzenie dokładnie jednego `hcloud_server` na wpis w `var.apps`, bez
       (default `"cx22"`), `location` (default `"fsn1"`) w
       `terraform/modules/app-vps/variables.tf` (data-model.md: VPS apki.app_name,
       VPS apki.server_type, VPS apki.location; research.md sekcja 4)
-- [ ] T005 [P] [US1] Zaimplementuj zasób `hcloud_server` w
-      `terraform/modules/app-vps/main.tf`, nazwany `var.app_name`, z `var.server_type` i
-      `var.location` (data-model.md: VPS apki)
-- [ ] T006 [P] [US1] Zdefiniuj outputy `vps_ip` i `vps_id` w
-      `terraform/modules/app-vps/outputs.tf` na podstawie zasobu z T005 (data-model.md:
-      VPS apki.ip, VPS apki.id; contracts/module-interface.md, "Wyjścia (outputs.tf
-      modułu)")
+- [ ] T005 [US1] Zaimplementuj zasób `hcloud_server.this` w
+      `terraform/modules/app-vps/main.tf`, z `name = var.app_name`, `server_type =
+      var.server_type`, `location = var.location` (zależy od T004; data-model.md: VPS
+      apki)
+- [ ] T006 [US1] Zdefiniuj outputy `vps_ip` i `vps_id` w
+      `terraform/modules/app-vps/outputs.tf` na podstawie zasobu `hcloud_server.this`
+      utworzonego w T005 (zależy od T005; data-model.md: VPS apki.ip, VPS apki.id;
+      contracts/module-interface.md, "Wyjścia (outputs.tf modułu)")
 - [ ] T007 [P] [US1] Zdefiniuj w `terraform/variables.tf` (root) zmienną `hcloud_token`
       (sensitive, wymagana) oraz `apps` - mapę obiektów z polami `server_type`
       (opcjonalne), `location` (opcjonalne), `ssh_allowed_ips` (`list(string)`, wymagane),
@@ -184,8 +185,8 @@ manualnej weryfikacji end-to-end na realnym koncie Hetzner (quickstart.md).
 ### Parallel Opportunities
 
 - T001-T003 (Setup) - różne pliki, równolegle
-- T004, T006, T007, T010 (US1) - różne pliki, równolegle; T005/T008/T009 sekwencyjnie
-  (zależą od nazw zmiennych/outputów zdefiniowanych obok)
+- T004, T007, T010 (US1) - różne pliki, równolegle; T005 (zależy od T004), T006 (zależy
+  od T005), T008/T009 (zależą od poprzednich) sekwencyjnie
 - T015 (US2) może iść równolegle z T012-T014 (inny plik)
 - T019 (Polish) niezależne od T020
 
