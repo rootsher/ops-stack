@@ -2,60 +2,55 @@
 
 ## What was done
 
-- Spec (`spec.md`), plan (`plan.md`, `research.md`, `data-model.md`,
-  `contracts/module-interface.md`, `quickstart.md`) i tasks (`tasks.md`) napisane i
-  zacommitowane (commity `b6fdb52`, `622b519`, `b61f2cd`, `e635ced`).
-- Plan zatwierdzony przez operatora w czacie - `approve(plan)` (commit `0ba97c2`).
-- Faza Setup (T001-T003): `terraform/.gitignore`, `terraform/versions.tf`,
-  `terraform/modules/app-vps/versions.tf` - commit `f374148`.
-- User Story 1 (T004-T011, "postawienie VPS dla nowej apki jedną zmianą konfiguracji")  - 
-  w pełni zaimplementowana i zweryfikowana, commit `3105a83`:
-  - Moduł `terraform/modules/app-vps/` (`variables.tf`, `main.tf` - `hcloud_server.this`,
-    `outputs.tf` - `vps_ip`/`vps_id`).
-  - Root `terraform/` (`variables.tf` - `hcloud_token` + `apps` map, `main.tf` - provider
-    `hcloud` + `module "app"` z `for_each = var.apps`, `outputs.tf` - mapa `apps` -> `{ip,
-    id}`).
-  - `terraform/terraform.tfvars.example` z jednym przykładowym wpisem ("demo").
-  - Zweryfikowane lokalnie (bez realnych zasobów): `terraform fmt -check`, `terraform
-    init -backend=false`, `terraform validate`, `terraform plan` - plan pokazuje
-    dokładnie jeden `hcloud_server` do utworzenia, zero błędów.
-- Terraform CLI v1.17.3 zainstalowany lokalnie w `~/.local/bin/terraform` (nie było go w
-  środowisku), żeby w ogóle dało się uruchomić powyższą weryfikację.
+Pełny cykl `/ai-sdlc:work` dla issue #1 ukończony, PR otwarty:
+[https://github.com/rootsher/ops-stack/pull/6](https://github.com/rootsher/ops-stack/pull/6)
+(`Closes #1`).
+
+- Spec/plan/tasks napisane, plan zatwierdzony w czacie (`approve(plan)`, commit `0ba97c2`).
+- Wszystkie 20 zadań z `tasks.md` zaimplementowane i zweryfikowane (commity `f374148`,
+  `3105a83`, `93de9db`, `cab430d`, `587350f`):
+  - `terraform/modules/app-vps/` - `hcloud_firewall.this` + `hcloud_server.this`
+    (`firewall_ids` łączy je), zmienne `app_name`/`server_type`/`location`/
+    `ssh_allowed_ips`, outputy `vps_ip`/`vps_id`.
+  - Root `terraform/` - `provider "hcloud"`, `module "app"` z `for_each = var.apps`, output
+    `apps` -> `{ip, id}` per apka, `terraform.tfvars.example` z dwoma przykładowymi apkami.
+- `code-reviewer` znalazł i zweryfikował realny bug: `apply_to` na `hcloud_firewall`
+  odwołujący się do id serwera tworzył serwer *przed* firewallem (realne okno bez ochrony,
+  mimo tego samego `apply`) - naprawione przez `firewall_ids` na `hcloud_server` (commit
+  `147bdc6`), potwierdzone `terraform graph`. Dokumentacja (`research.md`, `data-model.md`)
+  poprawiona do zgodności z faktycznym mechanizmem (commit `dd0a671`).
+- Dodano `terraform/NOTES.md` opisujący tę pułapkę dla przyszłych sesji (commit `598c98a`).
+- Terraform CLI v1.17.3 zainstalowany lokalnie (`~/.local/bin/terraform`) - nie było go w
+  środowisku, a bez niego nie dałoby się uruchomić żadnej realnej weryfikacji.
+- Historia commitów uznana za czystą/czytelną - bez squashowania przed PR.
+- `status.yaml`: `stage: handed-off`.
 
 ## Decisions made this session
 
-- Firewall jeszcze nie istnieje po User Story 1 - to świadomy, przejściowy stan tylko do
-  celów weryfikacji przez `terraform plan` (nie do realnego `apply`); User Story 2 (dalej
-  w `tasks.md`) dodaje `hcloud_firewall` w tym samym module, zanim cokolwiek trafi na
-  realne konto Hetzner. Patrz `tasks.md`, sekcja "Implementation Strategy".
-- `coalesce(each.value.server_type, "cx22")` / `coalesce(each.value.location, "fsn1")` w
-  root `main.tf` - bo `server_type`/`location` w mapie `var.apps` są `optional()` i mogą
-  być `null`; `coalesce` odtwarza defaulty modułu zamiast przepuszczać jawny `null`.
-- Resource modułu nazwany jawnie `hcloud_server.this` (ustalone w opisie zadania T005), a
-  nie zostawione do swobodnego wyboru - żeby T006 (outputs) mogło bezpiecznie odwołać się
-  do jego atrybutów bez znajomości treści T005 w locie.
-- `image = "ubuntu-24.04"` zahardkodowane w zasobie `hcloud_server.this` - wybór systemu
-  operacyjnego jest poza zakresem tego issue (konfiguracja oprogramowania VPS to osobny
-  etap, Ansible/issue #3); nie ma to własnej zmiennej.
+- Patrz `research.md` (sekcje 1-6, w tym poprawiona sekcja 2) i Assumptions w `spec.md`  - 
+  wszystkie nietrywialne decyzje (provider, model firewalla, brak defaultu dla
+  `ssh_allowed_ips`, region/typ domyślny, lokalny state, granulacja modułu) są tam opisane
+  z uzasadnieniem.
+- Jedna decyzja podjęta *w trakcie* implementacji, poza oryginalnym planem: mechanizm
+  przypięcia firewalla zmieniony z `apply_to` na `firewall_ids` po tym, jak code review
+  wykrył realne okno czasowe bez ochrony - opisana wyżej i w `research.md` sekcja 2.
 
 ## Gate state
 
-`status.yaml`: `approvals.plan: approved` (zatwierdzone w czacie przez operatora po
-wyświetleniu pełnej treści `plan.md`, `plan_approved_by: 4412263+rootsher@users.noreply.github.com`,
-`plan_approved_at: 2026-08-03`). `stage: implementing`. Jedna bramka w całym procesie - bez
-niej nie przeszlibyśmy do `/speckit-tasks`/implementacji; wynik końcowy będzie oceniany w
-PR, nie przez drugą bramkę w czacie.
+`status.yaml`: `approvals.plan: approved`, `stage: handed-off` - to nie znaczy "PR scalony",
+tylko że ta część pracy (plugin) jest zakończona; kontrola przeszła do PR. Druga/ostatnia
+bramka w tym procesie to sam PR, oceniany przez operatora w realnym diffie, nie kolejne pytanie
+w czacie.
 
 ## What did not work or is blocked
 
-Nic nie jest zablokowane. Jedyna rzecz odłożona celowo: realny `terraform apply` na
-prawdziwym koncie Hetzner (manualna weryfikacja end-to-end z `quickstart.md`) wymaga
-tokena API operatora i świadomej decyzji o poniesieniu kosztu - to krok operatora, nie coś
-wykonywane automatycznie w tej sesji.
+Nic nie jest zablokowane. Jedyny krok celowo pozostawiony operatorowi: manualny
+`terraform apply`/`destroy` na realnym koncie Hetzner (wymaga realnego tokena i świadomej
+decyzji o koszcie VPS) - opisany krok po kroku w `quickstart.md`, zaznaczony jako
+niewykonany punkt w test planie PR.
 
 ## Next step
 
-Zaimplementować User Story 2 (T012-T016, firewall: `ssh_allowed_ips` z walidacją odrzucającą
-pustą listę, zasób `hcloud_firewall` przypięty przez `apply_to` do `hcloud_server.this`,
-reguły 22/80/443) - zgodnie z `tasks.md`. Po niej User Story 3 (T017-T018) i Polish
-(T019-T020), review (`code-reviewer`), ewentualny squash historii, i PR z `Closes #1`.
+Operator przegląda PR #6 i decyduje: scalić, poprosić o zmiany, albo samodzielnie
+wykonać manualną weryfikację end-to-end z `quickstart.md` na realnym koncie Hetzner przed
+scaleniem. Po scaleniu: issue #3 (Ansible, baseline agentów na VPS) staje się odblokowane.
