@@ -1,10 +1,3 @@
-resource "hcloud_server" "this" {
-  name        = var.app_name
-  server_type = var.server_type
-  location    = var.location
-  image       = "ubuntu-24.04"
-}
-
 resource "hcloud_firewall" "this" {
   name = "${var.app_name}-firewall"
 
@@ -28,8 +21,12 @@ resource "hcloud_firewall" "this" {
     port       = "443"
     source_ips = ["0.0.0.0/0", "::/0"]
   }
+}
 
-  apply_to {
-    server = hcloud_server.this.id
-  }
+resource "hcloud_server" "this" {
+  name         = var.app_name
+  server_type  = var.server_type
+  location     = var.location
+  image        = "ubuntu-24.04"
+  firewall_ids = [hcloud_firewall.this.id]
 }
