@@ -19,20 +19,32 @@ Zgodny z decyzją technologiczną już zapisaną w `NOTES.md` ("IaC: Terraform")
 
 **Decision**: Jeden `hcloud_firewall` per apka, z jawną listą reguł `rule` (inbound) dla:
 TCP/22 ograniczone do `var.ssh_allowed_ips`, TCP/80 i TCP/443 z `0.0.0.0/0` + `::/0`. Firewall
-przypięty do VPS przez `apply_to`.
+przypięty do VPS przez `firewall_ids` na zasobie `hcloud_server`, nie przez blok `apply_to` na
+zasobie `hcloud_firewall`.
 
 **Rationale**: Hetzner Cloud Firewall działa na zasadzie "default deny" dla ruchu
 przychodzącego - każdy port bez jawnej reguły `rule` jest blokowany. Wystarczy zdefiniować
 wyłącznie reguły *allow* dla portów, które mają być otwarte; nie trzeba (i nie da się w ten
-sposób) dodawać jawnej reguły "deny all" - to dokładnie realizuje SC-002 i Acceptance
-Scenarios z User Story 2, bez okna czasowego bez ochrony (firewall tworzony i przypinany w
-tym samym `apply`, co serwer).
+sposób) dodawać jawnej reguły "deny all". Kierunek przypięcia ma jednak znaczenie dla SC-002:
+`apply_to` na `hcloud_firewall` odwołujący się do `hcloud_server.this.id` sprawia, że
+Terraform tworzy najpierw serwer (realne wywołanie API "create server" - VPS dostaje
+publiczny adres IP bez żadnego firewalla), dopiero potem firewall, i dopiero potem osobne
+wywołanie "przypnij firewall do serwera" - to realne okno czasowe bez ochrony, mimo że oba
+zasoby powstają w tym samym `terraform apply` (code review z sesji implementacyjnej to
+wykrył i potwierdził przez `terraform graph`). `firewall_ids` na `hcloud_server` odwraca tę
+zależność: firewall powstaje first, a serwer jest tworzony z już ustawionym `firewall_ids` w
+tym samym wywołaniu API "create server" - bez okna bez ochrony, zgodnie z SC-002 i
+Acceptance Scenarios z User Story 2.
 
 **Alternatives considered**:
-- `hcloud_firewall_attachment` jako osobny zasób zamiast `apply_to` w `hcloud_firewall`  - 
-  odrzucone na rzecz prostszego, jednoznacznego przypięcia 1:1 (Principle I - prostota);
-  rozważyć ponownie tylko, gdyby pojawiła się potrzeba współdzielenia jednego firewalla przez
-  wiele serwerów (brak takiej potrzeby w tym issue - one app per VPS).
+- `apply_to` na `hcloud_firewall` zamiast `firewall_ids` na `hcloud_server` - odrzucone: mimo
+  pozornej prostoty 1:1, tworzy kolejność create-server-przed-firewallem, czyli realne okno
+  bez ochrony (patrz Rationale powyżej); to nie jest teoretyczny niuans, tylko zweryfikowany
+  przez `terraform graph` fakt o kolejności wywołań API.
+- `hcloud_firewall_attachment` jako osobny zasób - odrzucone na rzecz prostszego,
+  jednoznacznego przypięcia 1:1 przez `firewall_ids` (Principle I - prostota); rozważyć
+  ponownie tylko, gdyby pojawiła się potrzeba współdzielenia jednego firewalla przez wiele
+  serwerów (brak takiej potrzeby w tym issue - one app per VPS).
 - Reguły na poziomie `iptables`/`ufw` wewnątrz VPS zamiast Cloud Firewall - odrzucone: to
   warstwa sieciowa poza samym VPS (Hetzner Cloud Firewall), zgodna z architekturą
   "network perimeter" z `NOTES.md"; konfiguracja wewnątrz VPS to osobny etap (Ansible).

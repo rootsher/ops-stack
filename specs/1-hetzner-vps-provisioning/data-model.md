@@ -14,7 +14,7 @@ przez Terraform. Poniżej ich atrybuty i zależności, odzwierciedlające Key En
 | `ip` *(output)* | string | - | Publiczny adres IPv4 VPS po utworzeniu. |
 | `id` *(output)* | string | - | Identyfikator zasobu VPS na Hetznerze. |
 
-**Relacje**: jeden VPS <-> dokładnie jeden Firewall apki (1:1, `apply_to` w zasobie firewalla).
+**Relacje**: jeden VPS <-> dokładnie jeden Firewall apki (1:1, `firewall_ids` w zasobie VPS).
 
 **Cykl życia**: tworzony przy dodaniu wpisu do `var.apps` i `terraform apply`; aktualizowany
 in-place przy zmianie `server_type`/`location` dla istniejącego wpisu (zgodnie z semantyką
@@ -33,8 +33,11 @@ Terraform i nie wymaga dodatkowej logiki w tym module); usuwany przy usunięciu 
 
 **Relacje**: jeden Firewall apki <-> dokładnie jeden VPS apki.
 
-**Cykl życia**: tworzony i przypinany do VPS w tym samym `apply` co tworzenie VPS (brak okna
-czasowego bez ochrony - SC-002); usuwany razem z usunięciem wpisu apki z mapy.
+**Cykl życia**: tworzony *przed* VPS i przypinany do niego przez `firewall_ids` na zasobie
+`hcloud_server` (nie przez `apply_to` na `hcloud_firewall` - to pierwsze podejście tworzyło
+serwer przed firewallem, czyli realne okno bez ochrony; patrz `research.md` sekcja 2), tak żeby
+wywołanie API tworzące VPS od razu zawierało firewall, bez okna czasowego bez ochrony
+(SC-002); usuwany razem z usunięciem wpisu apki z mapy.
 
 ## Konfiguracja apek (`var.apps`)
 
