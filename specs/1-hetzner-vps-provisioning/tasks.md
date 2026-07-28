@@ -159,9 +159,9 @@ manualnej weryfikacji end-to-end na realnym koncie Hetzner (quickstart.md).
 
 **Purpose**: Spójność i higiena całego configu po zakończeniu wszystkich User Stories.
 
-- [ ] T019 [P] Uruchom `terraform fmt -check -recursive` na całym `terraform/` i popraw
+- [X] T019 [P] Uruchom `terraform fmt -check -recursive` na całym `terraform/` i popraw
       ewentualne odstępstwa formatowania
-- [ ] T020 Sprawdź, że `terraform.tfvars` (realny, z prawdziwym tokenem/IP) nie trafia do
+- [X] T020 Sprawdź, że `terraform.tfvars` (realny, z prawdziwym tokenem/IP) nie trafia do
       `git status`/staging, a `terraform.tfvars.example` nie zawiera żadnego realnego
       tokena ani adresu IP (contracts/module-interface.md, "Gwarancje kontraktu";
       research.md sekcja 5)
