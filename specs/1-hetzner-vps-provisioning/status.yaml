@@ -1,7 +1,7 @@
 feature: 1-hetzner-vps-provisioning
 category: infrastructure
 mode: manual
-stage: implementing
+stage: handed-off
 approvals:
   plan: approved
 plan_approved_by: 4412263+rootsher@users.noreply.github.com
