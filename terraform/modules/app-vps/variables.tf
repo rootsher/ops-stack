@@ -19,3 +19,13 @@ variable "location" {
   default     = "fsn1"
   description = "Region Hetznera, w którym powstaje VPS."
 }
+
+variable "ssh_allowed_ips" {
+  type        = list(string)
+  description = "CIDR ranges allowed to reach this VPS on port 22. Required, no default - an empty list is a configuration error, never silently permissive."
+
+  validation {
+    condition     = length(var.ssh_allowed_ips) > 0
+    error_message = "ssh_allowed_ips must contain at least one CIDR range; SSH must never be left open to the entire internet."
+  }
+}

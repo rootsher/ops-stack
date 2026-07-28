@@ -105,19 +105,19 @@ weryfikacja"; spec.md US2 Acceptance Scenarios 1-3).
 
 ### Implementation for User Story 2
 
-- [ ] T012 [US2] Dodaj zmienną `ssh_allowed_ips` (`list(string)`, bez defaultu) z blokiem
+- [X] T012 [US2] Dodaj zmienną `ssh_allowed_ips` (`list(string)`, bez defaultu) z blokiem
       `validation` odrzucającym pustą listę w `terraform/modules/app-vps/variables.tf`
       (data-model.md: Firewall apki.ssh_allowed_ips; FR-004; research.md sekcja 3)
-- [ ] T013 [US2] Zaimplementuj zasób `hcloud_firewall` w
+- [X] T013 [US2] Zaimplementuj zasób `hcloud_firewall` w
       `terraform/modules/app-vps/main.tf` z regułami inbound: TCP/22 ograniczone do
       `var.ssh_allowed_ips`, TCP/80 i TCP/443 z `0.0.0.0/0` i `::/0`; przypnij go do
       serwera z T005 przez `apply_to` w tym samym zasobie (zależy od T005, T012;
       research.md sekcja 2; data-model.md: Firewall apki; FR-003)
-- [ ] T014 [US2] W `terraform/main.tf` przekaż `ssh_allowed_ips = each.value.ssh_allowed_ips`
+- [X] T014 [US2] W `terraform/main.tf` przekaż `ssh_allowed_ips = each.value.ssh_allowed_ips`
       do wywołania modułu `app` (zależy od T008, T012)
-- [ ] T015 [P] [US2] Uzupełnij wpis w `terraform/terraform.tfvars.example` o
+- [X] T015 [P] [US2] Uzupełnij wpis w `terraform/terraform.tfvars.example` o
       `ssh_allowed_ips` (przykładowy, nieprawdziwy zakres IP) (zależy od T010)
-- [ ] T016 [US2] Zweryfikuj: (a) z `ssh_allowed_ips = []` w tymczasowej kopii tfvars
+- [X] T016 [US2] Zweryfikuj: (a) z `ssh_allowed_ips = []` w tymczasowej kopii tfvars
       `terraform plan` MUSI zakończyć się błędem walidacji przed utworzeniem zasobów
       (FR-004, Edge Case #1); (b) z poprawnym `terraform.tfvars.example` z T015
       `terraform plan` pokazuje `hcloud_firewall` przypięty do serwera z regułami
