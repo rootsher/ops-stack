@@ -55,34 +55,34 @@ pokazuje utworzenie dokładnie jednego `hcloud_server` na wpis w `var.apps`, bez
 
 ### Implementation for User Story 1
 
-- [ ] T004 [P] [US1] Zdefiniuj zmienne modułu `app_name` (wymagana, string), `server_type`
+- [X] T004 [P] [US1] Zdefiniuj zmienne modułu `app_name` (wymagana, string), `server_type`
       (default `"cx22"`), `location` (default `"fsn1"`) w
       `terraform/modules/app-vps/variables.tf` (data-model.md: VPS apki.app_name,
       VPS apki.server_type, VPS apki.location; research.md sekcja 4)
-- [ ] T005 [US1] Zaimplementuj zasób `hcloud_server.this` w
+- [X] T005 [US1] Zaimplementuj zasób `hcloud_server.this` w
       `terraform/modules/app-vps/main.tf`, z `name = var.app_name`, `server_type =
       var.server_type`, `location = var.location` (zależy od T004; data-model.md: VPS
       apki)
-- [ ] T006 [US1] Zdefiniuj outputy `vps_ip` i `vps_id` w
+- [X] T006 [US1] Zdefiniuj outputy `vps_ip` i `vps_id` w
       `terraform/modules/app-vps/outputs.tf` na podstawie zasobu `hcloud_server.this`
       utworzonego w T005 (zależy od T005; data-model.md: VPS apki.ip, VPS apki.id;
       contracts/module-interface.md, "Wyjścia (outputs.tf modułu)")
-- [ ] T007 [P] [US1] Zdefiniuj w `terraform/variables.tf` (root) zmienną `hcloud_token`
+- [X] T007 [P] [US1] Zdefiniuj w `terraform/variables.tf` (root) zmienną `hcloud_token`
       (sensitive, wymagana) oraz `apps` - mapę obiektów z polami `server_type`
       (opcjonalne), `location` (opcjonalne), `ssh_allowed_ips` (`list(string)`, wymagane),
       default `{}` (data-model.md: "Konfiguracja apek"; contracts/module-interface.md,
       "Wejścia root configu")
-- [ ] T008 [US1] W `terraform/main.tf` skonfiguruj provider `hcloud` z `var.hcloud_token`
+- [X] T008 [US1] W `terraform/main.tf` skonfiguruj provider `hcloud` z `var.hcloud_token`
       oraz zainstancjonuj moduł `app` przez `for_each = var.apps`, przekazując
       `app_name = each.key`, `server_type`/`location` z `each.value` (zależy od T004, T007;
       research.md sekcja 6)
-- [ ] T009 [US1] Zdefiniuj w `terraform/outputs.tf` (root) output `apps` - mapę
+- [X] T009 [US1] Zdefiniuj w `terraform/outputs.tf` (root) output `apps` - mapę
       `app_name -> { ip, id }` zbudowaną z outputów `module.app[*]` z T006 (zależy od T008;
       contracts/module-interface.md, "Wyjścia root configu"; FR-005)
-- [ ] T010 [P] [US1] Utwórz `terraform/terraform.tfvars.example` z jednym przykładowym
+- [X] T010 [P] [US1] Utwórz `terraform/terraform.tfvars.example` z jednym przykładowym
       wpisem w `apps` (placeholder `ssh_allowed_ips`, bez realnego tokena), zgodnie z
       kontraktem z T007 (contracts/module-interface.md)
-- [ ] T011 [US1] Zweryfikuj: z katalogu `terraform/` uruchom `terraform fmt -check
+- [X] T011 [US1] Zweryfikuj: z katalogu `terraform/` uruchom `terraform fmt -check
       -recursive`, `terraform init -backend=false`, `terraform validate`, `terraform plan
       -var-file=terraform.tfvars` - plan MUSI pokazać dokładnie jeden `hcloud_server` na
       wpis z T010, bez błędów (zależy od T001-T010; quickstart.md, "Bezkosztowa
