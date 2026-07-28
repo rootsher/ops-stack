@@ -141,11 +141,11 @@ Acceptance Scenario 1).
 
 ### Implementation for User Story 3
 
-- [ ] T017 [US3] Rozszerz `terraform/terraform.tfvars.example` o drugi wpis w `apps`
+- [X] T017 [US3] Rozszerz `terraform/terraform.tfvars.example` o drugi wpis w `apps`
       (inna nazwa apki, własny `ssh_allowed_ips`), żeby przykład demonstrował wiele
       niezależnych apek jednocześnie (zależy od T015; contracts/module-interface.md,
       "Gwarancje kontraktu")
-- [ ] T018 [US3] Zweryfikuj: z dwuelementowym configiem z T017 usuń jeden wpis z kopii
+- [X] T018 [US3] Zweryfikuj: z dwuelementowym configiem z T017 usuń jeden wpis z kopii
       tfvars i uruchom `terraform plan -var-file=<kopia>` - plan MUSI pokazać `destroy`
       wyłącznie dla zasobów usuniętej apki, drugi wpis bez zmian (zależy od T017; FR-006,
       FR-007; spec.md US3 Acceptance Scenario 1; quickstart.md, krok 7)
