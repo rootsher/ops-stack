@@ -31,7 +31,9 @@ fully offline - you just can't ship a new version until it's back.
 
 Decided in chat (2026-06-15), not yet implemented - see the open issues below.
 
-- **Compute**: Hetzner Cloud VPS, one per app (CX22-class, ~€4.35/mo each as of 2026-12).
+- **Compute**: Hetzner Cloud VPS, one per app (CX23-class, ~€4.35/mo each as of 2026-12;
+  Hetzner's API lists this tier as `cx23`, not `cx22` - confirmed against the live API
+  while implementing issue #1).
 - **IaC**: Terraform provisions (VPS, Hetzner Cloud Firewall, network, B2 bucket); Ansible
   configures what's installed on a VPS after creation (Docker, Coolify remote agent, Grafana
   Alloy, WAL-G/pgBackRest + its scheduler).

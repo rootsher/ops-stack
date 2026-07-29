@@ -65,12 +65,16 @@ prostszy i bezpieczniejszy (Principle I + FR-004 wprost).
 
 ## 4. Region i typ VPS - wartości domyślne
 
-**Decision**: `server_type` domyślnie `"cx22"` (zgodnie z `NOTES.md`), `location` domyślnie
-`"fsn1"` (Falkenstein, DE - najbliższy region UE w ofercie Hetznera), oba konfigurowalne per
-apka przez zmienne modułu.
+**Decision**: `server_type` domyślnie `"cx23"`, `location` domyślnie `"fsn1"` (Falkenstein,
+DE - najbliższy region UE w ofercie Hetznera), oba konfigurowalne per apka przez zmienne
+modułu.
 
 **Rationale**: Spełnia FR-002 ("sensowny wariant domyślny, gdy operator go nie poda") bez
-wymuszania decyzji przy każdym wywołaniu; zgodne z Assumptions w `spec.md`.
+wymuszania decyzji przy każdym wywołaniu; zgodne z Assumptions w `spec.md`. Pierwotnie
+zapisane tu (i w `NOTES.md`) jako `"cx22"`, zgodnie z ustaleniem z czatu z 2026-06-15  - 
+przy pierwszym realnym `terraform apply` operatora okazało się, że API Hetznera nie zna
+takiego typu (`cx22` nie istnieje), a realny odpowiednik tej klasy to `cx23`. Poprawione tu
+i w module po potwierdzeniu listy typów bezpośrednio z `GET /v1/server_types`.
 
 **Alternatives considered**: Brak defaultu, wymagane podanie za każdym razem - odrzucone,
 niepotrzebne tarcie dla typowego przypadku (jedna osoba, jeden region).

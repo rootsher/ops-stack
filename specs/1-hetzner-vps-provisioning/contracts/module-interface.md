@@ -9,7 +9,7 @@ configu).
 | Nazwa | Typ | Wymagane | Default | Walidacja |
 |---|---|---|---|---|
 | `app_name` | `string` | tak | - | niepusty string |
-| `server_type` | `string` | nie | `"cx22"` | - |
+| `server_type` | `string` | nie | `"cx23"` | - |
 | `location` | `string` | nie | `"fsn1"` | - |
 | `ssh_allowed_ips` | `list(string)` | tak | *(brak)* | lista niepusta - `apply` MUSI zakończyć się błędem walidacji, jeśli lista jest pusta (realizuje FR-004) |
 

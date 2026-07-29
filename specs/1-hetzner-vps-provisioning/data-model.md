@@ -9,7 +9,7 @@ przez Terraform. Poniżej ich atrybuty i zależności, odzwierciedlające Key En
 | Atrybut | Typ | Wymagane | Opis |
 |---|---|---|---|
 | `app_name` | string | tak | Nazwa apki; używana jako nazwa serwera i klucz identyfikujący zasób. Musi być niepusta i unikalna w obrębie `var.apps` (wymuszone przez `for_each` po mapie - duplikat klucza jest niemożliwy na poziomie configu). |
-| `server_type` | string | nie (default `cx22`) | Typ/rozmiar VPS na Hetznerze. |
+| `server_type` | string | nie (default `cx23`) | Typ/rozmiar VPS na Hetznerze. |
 | `location` | string | nie (default `fsn1`) | Region Hetznera. |
 | `ip` *(output)* | string | - | Publiczny adres IPv4 VPS po utworzeniu. |
 | `id` *(output)* | string | - | Identyfikator zasobu VPS na Hetznerze. |
