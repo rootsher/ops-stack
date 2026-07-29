@@ -1,0 +1,14 @@
+# Template - copy to terraform.tfvars (gitignored) and fill in real values.
+
+apps = {
+  demo = {
+    server_type     = "cx22"
+    location        = "fsn1"
+    ssh_allowed_ips = ["203.0.113.10/32"] # RFC 5737 example IP - replace with your own
+  }
+  staging = {
+    server_type     = "cx22"
+    location        = "fsn1"
+    ssh_allowed_ips = ["203.0.113.20/32"] # RFC 5737 example IP - replace with your own
+  }
+}

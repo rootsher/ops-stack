@@ -1,0 +1,10 @@
+feature: 1-hetzner-vps-provisioning
+category: infrastructure
+mode: manual
+stage: handed-off
+approvals:
+  plan: approved
+plan_approved_by: 4412263+rootsher@users.noreply.github.com
+plan_approved_at: 2026-08-03
+plan_approved_commit: 622b519978f526c13001f4bc66abd3bb7278a91c68c12f16592241fd677dfa95
+issue: 1
