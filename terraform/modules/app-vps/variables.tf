@@ -10,7 +10,7 @@ variable "app_name" {
 
 variable "server_type" {
   type        = string
-  default     = "cx22"
+  default     = "cx23"
   description = "Typ/rozmiar VPS na Hetznerze."
 }
 
