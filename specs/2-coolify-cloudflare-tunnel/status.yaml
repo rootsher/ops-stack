@@ -1,0 +1,7 @@
+feature: 2-coolify-cloudflare-tunnel
+category: infrastructure
+mode: manual
+stage: specified
+approvals:
+  plan: pending
+issue: 2
