@@ -8,6 +8,14 @@
 
 **Input**: Issue #2 - "Coolify lokalnie w ops-stack + Cloudflare Tunnel na webhooki z GitHub". Wydawanie (CD) apek ma się odbywać przez Coolify odpalony lokalnie jako część `ops-stack`, ale GitHub potrzebuje publicznie dostępnego endpointu do webhooków, a `ops-stack` stoi za NAT-em bez otwartych portów.
 
+## Clarifications
+
+### Session 2026-08-03
+
+- Q: Jakiej domeny w Cloudflare użyć dla publicznego adresu Coolify? -> A: Operator jeszcze jej nie ma, kupi lub przeniesie. Domena jest parametrem konfiguracji, a test end-to-end czeka na jej zakup.
+- Q: Co ma być dostępne pod publicznym adresem? -> A: Tylko webhooki idą tunelem; panel Coolify jest na razie dostępny wyłącznie pod adresem lokalnym.
+- Q: Gdzie wdrażać aplikację testową? -> A: Na VPS utworzonym przez Terraform z issue #1, nie na maszynie `ops-stack`.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Uruchomienie orkiestratora wdrożeń na własnej maszynie (Priority: P1)
@@ -69,6 +77,8 @@ poprawnym - tylko ostatnie wyzwala deploy.
    podpisem, **Then** żaden deploy nie powstaje.
 2. **Given** publiczny endpoint, **When** przychodzi ten sam webhook z poprawnym podpisem,
    **Then** deploy powstaje.
+3. **Given** publiczny endpoint, **When** ktoś otwiera stronę główną, logowanie lub API Coolify,
+   **Then** dostaje 404.
 
 ---
 
@@ -96,8 +106,8 @@ sprawdzić, że aplikacja nadal odpowiada, a nowy push nie powoduje deployu.
   a nie startem z pustą lub domyślną wartością.
 - Webhook wysłany, gdy `ops-stack` był wyłączony: nie zostanie dostarczony automatycznie
   później; instrukcja ma opisywać, jak go ponowić.
-- Pierwsze uruchomienie Coolify, zanim powstanie konto administratora: panel nie może być
-  wtedy publicznie dostępny, bo rejestrację mógłby przejąć ktoś obcy.
+- Pierwsze uruchomienie Coolify, zanim powstanie konto administratora: rejestracja jest
+  możliwa tylko lokalnie, bo panel nigdy nie jest wystawiony przez tunel.
 - Tunel działa, a Coolify nie: nadawca dostaje błąd, nic innego na maszynie nie jest wystawione.
 
 ## Requirements *(mandatory)*
@@ -110,10 +120,12 @@ sprawdzić, że aplikacja nadal odpowiada, a nowy push nie powoduje deployu.
 - **FR-003**: System MUST udostępniać porty Coolify wyłącznie na interfejsie lokalnym maszyny;
   jedyną drogą z zewnątrz jest tunel.
 - **FR-004**: System MUST wystawiać stały publiczny adres HTTPS prowadzący przez Cloudflare
-  Tunnel do lokalnego Coolify, bez otwierania portów w sieci domowej.
-  [NEEDS CLARIFICATION: jaka domena w Cloudflare ma być użyta?]
-- **FR-005**: Publiczny adres MUST udostępniać
-  [NEEDS CLARIFICATION: tylko ścieżki webhooków czy cały panel Coolify?]
+  Tunnel do lokalnego Coolify, bez otwierania portów w sieci domowej. Nazwa hosta MUST być
+  parametrem konfiguracji, bez wartości wpisanej na stałe w repozytorium.
+- **FR-005**: Publiczny adres MUST udostępniać wyłącznie ścieżki webhooków; każda inna ścieżka
+  (w tym panel, logowanie i API Coolify) MUST zwracać 404. Panel jest dostępny tylko pod
+  adresem lokalnym maszyny. Kryterium issue "dostępny z publicznego URL" oznacza tu endpoint
+  webhooków.
 - **FR-006**: Push do śledzonego brancha przykładowego repo MUST wyzwalać deploy w Coolify bez
   ręcznej akcji.
 - **FR-007**: Webhook bez poprawnego podpisu/sekretu MUST NOT wyzwalać deployu; zachowanie to
@@ -122,8 +134,9 @@ sprawdzić, że aplikacja nadal odpowiada, a nowy push nie powoduje deployu.
   wymaganego sekretu MUST przerywać uruchomienie czytelnym błędem.
 - **FR-009**: Wyłączenie tunelu, Coolify lub maszyny `ops-stack` MUST NOT wpływać na już
   wdrożone apki działające na osobnych serwerach.
-- **FR-010**: Weryfikacja MUST użyć jednego minimalnego celu testowego
-  [NEEDS CLARIFICATION: tymczasowy VPS na Hetznerze czy lokalna maszyna?]
+- **FR-010**: Weryfikacja MUST użyć jednego minimalnego wpisu testowego: aplikacji wdrożonej na VPS
+  utworzonym przez provisioning z issue #1. Aplikacje MUST NOT być wdrażane na maszynie
+  `ops-stack`.
 - **FR-011**: Poza zakresem pozostają: Cloudflare Access na tunelu oraz podłączanie
   rzeczywistych apek jako serwerów zdalnych (issue #3).
 
@@ -153,6 +166,11 @@ sprawdzić, że aplikacja nadal odpowiada, a nowy push nie powoduje deployu.
 - Na maszynie `ops-stack` trzeba najpierw zainstalować środowisko kontenerowe; wymaga to
   uprawnień administratora, więc robi to operator według instrukcji.
 - Operator ma konto Cloudflare i konto GitHub z prawem dodania webhooka do przykładowego repo.
+- Operator nie ma jeszcze domeny w Cloudflare. Do czasu jej dodania nie da się sprawdzić
+  publicznego adresu ani webhooka end-to-end (User Story 2, SC-001); pozostaje to jawnie
+  niewykonanym krokiem weryfikacji, a nie zaliczonym kryterium.
+- Na tej samej maszynie działa już niezależny tunel do zdalnego dostępu (`pc`). Ta funkcja
+  używa osobnego tunelu i nie zmienia istniejącego.
 - Coolify nie musi działać stale; jego niedostępność blokuje tylko nowe deploye.
 - Jest jeden operator; zarządzanie wieloma użytkownikami Coolify jest poza zakresem.
 - Kopie zapasowe danych samego Coolify są poza zakresem tego issue.

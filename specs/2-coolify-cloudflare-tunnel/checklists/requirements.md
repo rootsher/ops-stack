@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -32,4 +32,4 @@
 ## Notes
 
 - Coolify i Cloudflare Tunnel są nazwane w spec, bo są narzucone przez issue, a nie wybrane tutaj.
-- Trzy otwarte pytania (FR-004, FR-005, FR-010) rozstrzyga `/speckit-clarify`.
+- Pytania o FR-004, FR-005 i FR-010 rozstrzygnięte w sesji 2026-08-03 (patrz Clarifications).
