@@ -21,7 +21,7 @@ Oznaczenia: `[P]` = można równolegle (inne pliki, brak zależności), `[USn]` 
 **Cel**: panel działa lokalnie, dane przetrwają restart, nic nie wychodzi poza 127.0.0.1.
 **Test niezależny**: quickstart.md, sekcje 1 i 2, kroki 1-4.
 
-- [ ] T004 [US1] Utworzyć test offline `coolify/tests/config.sh`: publikowane porty tylko na 127.0.0.1, brak gniazda Dockera i trybu uprzywilejowanego, obrazy przypięte digestem, brak sekretu przerywa start, sekrety ignorowane przez Git
+- [X] T004 [US1] Utworzyć test offline `coolify/tests/config.sh`: publikowane porty tylko na 127.0.0.1, brak gniazda Dockera i trybu uprzywilejowanego, obrazy przypięte digestem, brak sekretu przerywa start, sekrety ignorowane przez Git
 - [X] T005 [US1] Utworzyć `coolify/compose.yaml`: Coolify 4.7.10, Postgres, Redis, nazwane wolumeny, `AUTOUPDATE=false`, zmienne wymagane przez `${X:?}`
 - [ ] T006 [US1] **(operator)** Zainstalować Dockera według quickstart.md sekcja 0 i potwierdzić SELinux, firewalld i tunel `pc`
 - [ ] T007 [US1] **(operator)** Uruchomić Coolify z `coolify/compose.yaml` i przejść quickstart.md sekcja 2, kroki 1-4
@@ -31,7 +31,7 @@ Oznaczenia: `[P]` = można równolegle (inne pliki, brak zależności), `[USn]` 
 **Cel**: deploy wyzwala tylko żądanie z poprawnym podpisem; z internetu widać jedną ścieżkę.
 **Test niezależny**: `coolify/tests/webhook-signature.sh` na adresie lokalnym, bez domeny i VPS.
 
-- [ ] T008 [US3] Dodać do `coolify/tests/config.sh` sprawdzenie tras według contracts/public-endpoint.md przez `cloudflared tunnel ingress validate` i `ingress rule`
+- [X] T008 [US3] Dodać do `coolify/tests/config.sh` sprawdzenie tras według contracts/public-endpoint.md przez `cloudflared tunnel ingress validate` i `ingress rule`
 - [X] T009 [P] [US3] Utworzyć `coolify/cloudflared.yml`: dokładna ścieżka webhooka do Coolify, reszta 404
 - [ ] T010 [P] [US3] Utworzyć `coolify/tests/webhook-signature.sh`: brak podpisu, zły i poprawny podpis; ocena po treści odpowiedzi; sekret nie trafia do argumentów procesu
 - [ ] T011 [US3] **(operator)** Utworzyć aplikację testową w Coolify i uruchomić `coolify/tests/webhook-signature.sh` (quickstart.md sekcja 2, krok 5)
