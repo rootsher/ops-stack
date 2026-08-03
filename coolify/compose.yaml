@@ -1,0 +1,76 @@
+services:
+  coolify:
+    image: docker.io/coollabsio/coolify:4.7.10@sha256:3fa2d560cb41a1761c1dc3ad2ef83f0171993041e3609a9369dda9bc381094f0
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8000:8080"
+      - "127.0.0.1:6001:6001"
+      - "127.0.0.1:6002:6002"
+    environment:
+      APP_ENV: production
+      APP_NAME: coolify
+      APP_ID: ${APP_ID:?run ./init-env.sh}
+      APP_KEY: ${APP_KEY:?run ./init-env.sh}
+      DB_HOST: coolify-db
+      DB_DATABASE: coolify
+      DB_USERNAME: coolify
+      DB_PASSWORD: ${DB_PASSWORD:?run ./init-env.sh}
+      REDIS_HOST: coolify-redis
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?run ./init-env.sh}
+      PUSHER_APP_ID: ${PUSHER_APP_ID:?run ./init-env.sh}
+      PUSHER_APP_KEY: ${PUSHER_APP_KEY:?run ./init-env.sh}
+      PUSHER_APP_SECRET: ${PUSHER_APP_SECRET:?run ./init-env.sh}
+      PUSHER_BACKEND_PORT: "6001"
+      AUTOUPDATE: "false"
+      PHP_MEMORY_LIMIT: 256M
+      PHP_FPM_PM_CONTROL: dynamic
+      PHP_FPM_PM_START_SERVERS: "1"
+      PHP_FPM_PM_MIN_SPARE_SERVERS: "1"
+      PHP_FPM_PM_MAX_SPARE_SERVERS: "10"
+    volumes:
+      - coolify-data:/var/www/html/storage/app
+    depends_on:
+      coolify-db:
+        condition: service_healthy
+      coolify-redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail http://127.0.0.1:8080/api/health && curl --fail http://127.0.0.1:6001/up || exit 1"]
+      interval: 10s
+      retries: 12
+      start_period: 1m
+      timeout: 2s
+
+  coolify-db:
+    image: docker.io/library/postgres:15-alpine@sha256:d8b7ec839863b06e7767043b78fe457abac4a467d515669f33db72fa6a232f0d
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: coolify
+      POSTGRES_DB: coolify
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?run ./init-env.sh}
+    volumes:
+      - coolify-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U coolify -d coolify"]
+      interval: 5s
+      retries: 10
+      timeout: 2s
+
+  coolify-redis:
+    image: docker.io/library/redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    restart: unless-stopped
+    command: redis-server --save 20 1 --loglevel warning --requirepass ${REDIS_PASSWORD:?run ./init-env.sh}
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?run ./init-env.sh}
+    volumes:
+      - coolify-redis:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a $$REDIS_PASSWORD --no-auth-warning -e ping"]
+      interval: 5s
+      retries: 10
+      timeout: 2s
+
+volumes:
+  coolify-data:
+  coolify-db:
+  coolify-redis:

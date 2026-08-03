@@ -22,7 +22,7 @@ Oznaczenia: `[P]` = można równolegle (inne pliki, brak zależności), `[USn]` 
 **Test niezależny**: quickstart.md, sekcje 1 i 2, kroki 1-4.
 
 - [ ] T004 [US1] Utworzyć test offline `coolify/tests/config.sh`: publikowane porty tylko na 127.0.0.1, brak gniazda Dockera i trybu uprzywilejowanego, obrazy przypięte digestem, brak sekretu przerywa start, sekrety ignorowane przez Git
-- [ ] T005 [US1] Utworzyć `coolify/compose.yaml`: Coolify 4.7.10, Postgres, Redis, nazwane wolumeny, `AUTOUPDATE=false`, zmienne wymagane przez `${X:?}`
+- [X] T005 [US1] Utworzyć `coolify/compose.yaml`: Coolify 4.7.10, Postgres, Redis, nazwane wolumeny, `AUTOUPDATE=false`, zmienne wymagane przez `${X:?}`
 - [ ] T006 [US1] **(operator)** Zainstalować Dockera według quickstart.md sekcja 0 i potwierdzić SELinux, firewalld i tunel `pc`
 - [ ] T007 [US1] **(operator)** Uruchomić Coolify z `coolify/compose.yaml` i przejść quickstart.md sekcja 2, kroki 1-4
 
