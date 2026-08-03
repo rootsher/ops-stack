@@ -14,7 +14,7 @@ Oznaczenia: `[P]` = można równolegle (inne pliki, brak zależności), `[USn]` 
 
 ## Phase 2: Foundational
 
-- [ ] T003 Utworzyć `coolify/init-env.sh`: losuje sekrety z data-model.md do `coolify/.env` z prawami 0600, odmawia nadpisania istniejącego pliku
+- [X] T003 Utworzyć `coolify/init-env.sh`: losuje sekrety z data-model.md do `coolify/.env` z prawami 0600, odmawia nadpisania istniejącego pliku
 
 ## Phase 3: US1 - Coolify na własnej maszynie (P1)
 
