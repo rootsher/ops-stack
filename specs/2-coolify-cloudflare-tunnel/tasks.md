@@ -10,7 +10,7 @@ Oznaczenia: `[P]` = można równolegle (inne pliki, brak zależności), `[USn]` 
 ## Phase 1: Setup
 
 - [X] T001 [P] Utworzyć `coolify/.gitignore` (`.env`, poświadczenia tunelu `*.json` z wyjątkiem `host/daemon.json`) i `coolify/.env.example` z nazwami zmiennych bez wartości
-- [ ] T002 [P] Utworzyć `coolify/host/daemon.json`: `ip` 127.0.0.1, `selinux-enabled`, limit logów
+- [X] T002 [P] Utworzyć `coolify/host/daemon.json`: `ip` 127.0.0.1, `selinux-enabled`, limit logów
 
 ## Phase 2: Foundational
 
