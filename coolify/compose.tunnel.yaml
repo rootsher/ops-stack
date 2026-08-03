@@ -1,0 +1,32 @@
+services:
+  cloudflared:
+    image: docker.io/cloudflare/cloudflared:2026.11.1@sha256:e613aadbc2d9511785d2e67a86b0c8ac18dd63a3f9af0d06faf04cbfdcb35f2d
+    restart: unless-stopped
+    command: >-
+      tunnel --no-autoupdate --config /etc/cloudflared/config.yml
+      run --cred-file /etc/cloudflared/credentials.json ${TUNNEL_ID:?set TUNNEL_ID in .env}
+    # Must match the owner of tunnel-credentials.json (0600).
+    user: "${TUNNEL_UID:?run ./init-env.sh}:${TUNNEL_GID:?run ./init-env.sh}"
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    volumes:
+      - type: bind
+        source: ./cloudflared.yml
+        target: /etc/cloudflared/config.yml
+        read_only: true
+        bind:
+          create_host_path: false
+          selinux: z
+      # create_host_path false: a missing file fails instead of Docker creating a directory.
+      - type: bind
+        source: ./tunnel-credentials.json
+        target: /etc/cloudflared/credentials.json
+        read_only: true
+        bind:
+          create_host_path: false
+          selinux: z
+    depends_on:
+      coolify:
+        condition: service_healthy
