@@ -29,7 +29,7 @@ fully offline - you just can't ship a new version until it's back.
 
 ## Technology choices
 
-Decided in chat (2026-06-15), not yet implemented - see the open issues below.
+Decided in chat (2026-06-15); implementation progress is tracked in the issues below.
 
 - **Compute**: Hetzner Cloud VPS, one per app (CX23-class, ~€4.35/mo each as of 2026-12;
   Hetzner's API lists this tier as `cx23`, not `cx22` - confirmed against the live API
@@ -40,7 +40,10 @@ Decided in chat (2026-06-15), not yet implemented - see the open issues below.
 - **CI/CD**: CI entirely on GitHub Actions (build/test), in each `app-*` repo. CD (the actual
   release) is triggered from `ops-stack`, which runs **Coolify** (self-hosted, free) as the
   single deploy orchestrator for every app - no per-VPS deploy tooling. Coolify is exposed to
-  GitHub's webhooks via a **Cloudflare Tunnel** (no open port on the home network).
+  GitHub's webhooks via a **Cloudflare Tunnel** (no open port on the home network). The tunnel
+  forwards only the GitHub webhook path; the Coolify panel is reachable on `127.0.0.1` only.
+  Runs on regular Docker through `sudo` (operator not in the `docker` group). See
+  `coolify/NOTES.md`.
 - **App VPS shape**: every `app-*` VPS runs the same baseline agents (Coolify remote agent,
   Grafana Alloy, backup agent) regardless of the app's internal stack. A shared Ansible role
   provides this baseline. The apps themselves will usually (not necessarily) share one
@@ -64,7 +67,8 @@ Decided in chat (2026-06-15), not yet implemented - see the open issues below.
 
 ## Current status
 
-Fresh repository. No code yet. Five GitHub issues capture the minimal path to get one app
+Issue #1 is done (`terraform/`). Issue #2 is in progress (`coolify/`): the end-to-end check
+needs a domain in Cloudflare and a test VPS. Five GitHub issues capture the minimal path to get one app
 running end-to-end (provisioned, deployable, observed, backed up), in dependency order:
 
 1. [#1](https://github.com/rootsher/ops-stack/issues/1) - Terraform: VPS + firewall on Hetzner

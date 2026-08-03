@@ -55,8 +55,8 @@ Oznaczenia: `[P]` = można równolegle (inne pliki, brak zależności), `[USn]` 
 
 ## Phase 7: Polish
 
-- [ ] T017 [P] Utworzyć `coolify/NOTES.md`: opis katalogu, pułapki, czego nie robić
-- [ ] T018 [P] Zaktualizować `NOTES.md` w korzeniu repo: decyzje o Coolify i bieżący status
+- [X] T017 [P] Utworzyć `coolify/NOTES.md`: opis katalogu, pułapki, czego nie robić
+- [X] T018 [P] Zaktualizować `NOTES.md` w korzeniu repo: decyzje o Coolify i bieżący status
 
 ## Dependencies
 
