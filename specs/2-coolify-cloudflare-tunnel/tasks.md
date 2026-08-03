@@ -33,7 +33,7 @@ Oznaczenia: `[P]` = można równolegle (inne pliki, brak zależności), `[USn]` 
 
 - [X] T008 [US3] Dodać do `coolify/tests/config.sh` sprawdzenie tras według contracts/public-endpoint.md przez `cloudflared tunnel ingress validate` i `ingress rule`
 - [X] T009 [P] [US3] Utworzyć `coolify/cloudflared.yml`: dokładna ścieżka webhooka do Coolify, reszta 404
-- [ ] T010 [P] [US3] Utworzyć `coolify/tests/webhook-signature.sh`: brak podpisu, zły i poprawny podpis; ocena po treści odpowiedzi; sekret nie trafia do argumentów procesu
+- [X] T010 [P] [US3] Utworzyć `coolify/tests/webhook-signature.sh`: brak podpisu, zły i poprawny podpis; ocena po treści odpowiedzi; sekret nie trafia do argumentów procesu
 - [ ] T011 [US3] **(operator)** Utworzyć aplikację testową w Coolify i uruchomić `coolify/tests/webhook-signature.sh` (quickstart.md sekcja 2, krok 5)
 
 ## Phase 5: US2 - Push do GitHuba wyzwala deploy (P1)
