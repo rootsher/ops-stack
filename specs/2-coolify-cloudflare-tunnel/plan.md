@@ -10,8 +10,8 @@ Nowy katalog `coolify/` z plikami compose uruchamia na maszynie `ops-stack` przy
 Coolify (z Postgresem i Redisem), dostępną tylko na `127.0.0.1`. Osobny, opcjonalny plik
 compose dokłada `cloudflared` z nowym tunelem, który przepuszcza dokładnie jedną ścieżkę:
 webhook GitHuba. Wszystko inne dostaje 404 już w `cloudflared`, zanim dotrze do Coolify.
-Kontenery działają bez roota (Podman rootless). Aplikacje są wdrażane przez SSH na VPS z
-issue #1, nigdy na tę maszynę.
+Silnikiem jest zwykły Docker z repozytorium Fedory, obsługiwany przez `sudo`. Aplikacje są
+wdrażane przez SSH na VPS z issue #1, nigdy na tę maszynę.
 
 ## Technical Context
 
@@ -19,9 +19,9 @@ issue #1, nigdy na tę maszynę.
 
 **Primary Dependencies**: Coolify `4.7.10`, `postgres:15-alpine`, `redis:7-alpine` (wersje
 wymagane przez to wydanie Coolify), `cloudflared` `2026.11.1`; wszystkie obrazy przypięte
-digestem. Na hoście: Podman i `docker-compose` z repozytorium Fedory.
+digestem. Na hoście: `moby-engine` i `docker-compose` z repozytorium Fedory.
 
-**Storage**: nazwane wolumeny Podmana na bazę, Redis i dane Coolify (klucze SSH, kopie);
+**Storage**: nazwane wolumeny Dockera na bazę, Redis i dane Coolify (klucze SSH, kopie);
 sekrety w `coolify/.env` i pliku poświadczeń tunelu, oba poza Gitem, prawa `0600`
 
 **Testing**: test offline konfiguracji (porty, trasy tunelu, brak sekretów), test podpisu
@@ -33,8 +33,9 @@ webhooka na działającym Coolify, manualny scenariusz end-to-end w `quickstart.
 
 **Performance Goals**: deploy rusza do 60 s od pusha (SC-001)
 
-**Constraints**: zero portów poza `127.0.0.1`; brak zmian w firewallu; istniejący tunel `pc` i
-usługa systemowa `cloudflared.service` pozostają nietknięte
+**Constraints**: zero portów poza `127.0.0.1`; operator nie należy do grupy `docker`; istniejący
+tunel `pc`, usługa systemowa `cloudflared.service` i strefa firewalld `remote` pozostają
+nietknięte. Docker dodaje własne interfejsy i reguły zapory; poza nimi firewall się nie zmienia
 
 **Scale/Scope**: jeden operator, kilka do kilkunastu apek
 
@@ -42,11 +43,11 @@ usługa systemowa `cloudflared.service` pozostają nietknięte
 
 Uzasadnienia i odrzucone warianty są w [research.md](./research.md).
 
-1. **Podman rootless zamiast Dockera.** Na PC nie ma dziś żadnego silnika kontenerów.
-   Coolify zarządza serwerami przez SSH i nie potrzebuje gniazda Dockera na tej maszynie, więc
-   nie ma powodu uruchamiać demona z uprawnieniami roota. Coolify oficjalnie opisuje tylko
-   instalację na Dockerze, więc to odstępstwo trzeba potwierdzić uruchomieniem (zadanie nr 1 w
-   implementacji). Plan awaryjny: Docker w trybie rootless, te same pliki compose.
+1. **Zwykły Docker przez `sudo`** (decyzja operatora, 2026-08-03). To silnik wspierany przez
+   Coolify; wsparcie Podmana jest nadal otwartą prośbą. Demon działa jako root, więc ryzyko
+   ograniczają: brak operatora w grupie `docker`, gniazdo tylko lokalne i niemontowane do
+   kontenerów, brak trybu uprzywilejowanego, izolacja SELinux i domyślny adres publikacji
+   `127.0.0.1` w `daemon.json`. Polecenia z `sudo` uruchamia operator.
 2. **Własne pliki compose zamiast instalatora Coolify.** Instalator działa jako root, zmienia
    konfigurację Dockera i dopisuje klucz SSH Coolify do `authorized_keys` roota. Pomijamy to
    wszystko, przez co wpis `localhost` w Coolify celowo nie działa.
@@ -93,6 +94,7 @@ coolify/
 ├── compose.tunnel.yaml       # cloudflared; dołączany, gdy istnieje domena
 ├── cloudflared.yml           # trasy: jedna ścieżka webhooka, reszta 404
 ├── .env.example              # nazwy zmiennych bez wartości
+├── host/daemon.json          # ustawienia Dockera: 127.0.0.1, SELinux, limit logów
 ├── init-env.sh               # jednorazowo generuje .env; nie nadpisuje istniejącego
 ├── tests/
 │   ├── config.sh             # offline: porty, trasy tunelu, sekrety poza Gitem
@@ -110,7 +112,7 @@ nie jest zmieniany.
 | Etap | Co sprawdza | Czego wymaga |
 |---|---|---|
 | 1. Offline | porty, trasy, brak sekretów w Gicie | niczego poza `cloudflared` i compose |
-| 2. Lokalnie | start, trwałość danych, panel tylko lokalnie, odrzucanie złych podpisów | instalacji Podmana (sudo, operator) |
+| 2. Lokalnie | start, trwałość danych, panel tylko lokalnie, odrzucanie złych podpisów | instalacji Dockera (sudo, operator) |
 | 3. VPS | deploy testowej apki; apka działa po wyłączeniu Coolify i tunelu | VPS z Terraform (koszt, operator) |
 | 4. End-to-end | push do GitHuba wyzwala deploy przez publiczny adres | domeny w Cloudflare |
 
@@ -124,7 +126,11 @@ etapem 4: użyje `Refs #2`, a `Closes #2` dopiero, gdy etap 4 przejdzie.
   Coolify. Operator zapisuje kopię poza tą maszyną; backup Coolify jest poza zakresem.
 - **Coolify ma klucze SSH roota do VPS-ów apek.** Dlatego panel nie wychodzi poza
   `127.0.0.1`, a tunel nie przepuszcza logowania ani API.
-- **Ogłoszenie "ping" z GitHuba dostaje odpowiedź bez sprawdzenia sekretu.** Zielony ping nie
+- **Docker działa jako root.** Ucieczka z kontenera przez lukę w Dockerze lub jądrze może dać
+  roota na tej maszynie. Ryzyko przyjęte; wymaga aktualizowania systemu i Dockera.
+- **Docker zmienia reguły zapory.** Przed instalacją i po niej porównujemy strefy firewalld i
+  stan tunelu `pc`; `quickstart.md` zawiera cofnięcie instalacji.
+- **Zdarzenie "ping" z GitHuba dostaje odpowiedź bez sprawdzenia sekretu.** Zielony ping nie
   dowodzi poprawnej konfiguracji; dowodem jest dopiero push.
 - **VPS z issue #1 nie ma klucza SSH.** Do testu operator dodaje klucz publiczny Coolify
   ręcznie. Zautomatyzuje to issue #3.

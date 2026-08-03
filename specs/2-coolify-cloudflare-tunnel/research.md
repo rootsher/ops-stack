@@ -6,14 +6,17 @@ Docker Hub, stan maszyny `ops-stack` z 2026-08-03.
 
 ## 1. Silnik kontenerów
 
-- **Decision**: Podman rootless + `docker-compose` (Fedora) przez gniazdo użytkownika.
-- **Rationale**: produkcyjny compose Coolify nie montuje gniazda Dockera; serwery, także
-  `localhost`, obsługuje przez SSH. Uprawnienia roota nie są więc potrzebne. Rootless nie
-  zmienia firewalld ani nie tworzy grupy `docker`, równoważnej rootowi.
-- **Alternatives considered**: Docker rootful (wspierany przez Coolify, ale demon root i własne
-  reguły zapory); Docker rootless (plan awaryjny).
-- **Do potwierdzenia uruchomieniem**: start obrazu Coolify, uprawnienia wolumenów (proces
-  działa jako uid 9999), healthchecki i `depends_on` przez gniazdo Podmana.
+- **Decision**: zwykły Docker (`moby-engine` + `docker-compose` z Fedory), obsługiwany przez
+  `sudo`, bez dodawania operatora do grupy `docker`. Wybór operatora z 2026-08-03.
+- **Rationale**: Coolify wspiera Dockera. Wsparcie Podmana to otwarta od 2024 prośba
+  (<https://github.com/coollabsio/coolify/discussions/3137>); opisane tam uruchomienia wymagały
+  obejść. Grupa `docker` dawałaby każdemu procesowi operatora roota bez hasła.
+- **Zabezpieczenia**: `daemon.json` z `"ip": "127.0.0.1"` i `"selinux-enabled": true`; gniazdo
+  Dockera nie jest montowane do kontenerów (produkcyjny compose Coolify też go nie montuje).
+- **Alternatives considered**: Podman rootless (brak wsparcia, ryzyko przy aktualizacjach);
+  Docker rootless (brak demona root, ale więcej konfiguracji i zgodność do sprawdzenia).
+- **Do potwierdzenia uruchomieniem**: start pod SELinux, uprawnienia wolumenów (proces Coolify
+  działa jako uid 9999), brak wpływu na firewalld i tunel `pc`.
 
 ## 2. Sposób instalacji Coolify
 
