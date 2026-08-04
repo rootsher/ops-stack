@@ -10,7 +10,7 @@ Oznaczenia: `[P]` = można równolegle (inne pliki, brak zależności), `[USn]` 
 ## Phase 1: Setup
 
 - [X] T001 [P] Utworzyć `coolify/.gitignore` (`.env`, poświadczenia tunelu `*.json` z wyjątkiem `host/daemon.json`) i `coolify/.env.example` z nazwami zmiennych bez wartości
-- [X] T002 [P] Utworzyć `coolify/host/daemon.json`: `ip` 127.0.0.1, `selinux-enabled`, limit logów
+- [X] T002 [P] Utworzyć `coolify/host/daemon.json`: domyślna publikacja na 127.0.0.1, limit logów (SELinux włącza usługa z Fedory)
 
 ## Phase 2: Foundational
 
@@ -34,7 +34,7 @@ Oznaczenia: `[P]` = można równolegle (inne pliki, brak zależności), `[USn]` 
 - [X] T008 [US3] Dodać do `coolify/tests/config.sh` sprawdzenie tras według contracts/public-endpoint.md przez `cloudflared tunnel ingress validate` i `ingress rule`
 - [X] T009 [P] [US3] Utworzyć `coolify/cloudflared.yml`: dokładna ścieżka webhooka do Coolify, reszta 404
 - [X] T010 [P] [US3] Utworzyć `coolify/tests/webhook-signature.sh`: brak podpisu, zły i poprawny podpis; ocena po treści odpowiedzi; sekret nie trafia do argumentów procesu
-- [ ] T011 [US3] **(operator)** Utworzyć aplikację testową w Coolify i uruchomić `coolify/tests/webhook-signature.sh` (quickstart.md sekcja 2, krok 5)
+- [ ] T011 [US3] **(operator)** Utworzyć aplikację testową w Coolify i uruchomić `coolify/tests/webhook-signature.sh` (quickstart.md sekcja 2, krok 6)
 
 ## Phase 5: US2 - Push do GitHuba wyzwala deploy (P1)
 

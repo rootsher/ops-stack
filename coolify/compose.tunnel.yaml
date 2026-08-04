@@ -11,22 +11,11 @@ services:
     security_opt:
       - no-new-privileges:true
     read_only: true
+    # Short syntax on purpose: with create_host_path: false Compose silently drops the SELinux
+    # label and cloudflared cannot read the files.
     volumes:
-      - type: bind
-        source: ./cloudflared.yml
-        target: /etc/cloudflared/config.yml
-        read_only: true
-        bind:
-          create_host_path: false
-          selinux: z
-      # create_host_path false: a missing file fails instead of Docker creating a directory.
-      - type: bind
-        source: ./tunnel-credentials.json
-        target: /etc/cloudflared/credentials.json
-        read_only: true
-        bind:
-          create_host_path: false
-          selinux: z
+      - ./cloudflared.yml:/etc/cloudflared/config.yml:ro,z
+      - ./tunnel-credentials.json:/etc/cloudflared/credentials.json:ro,z
     depends_on:
       coolify:
         condition: service_healthy

@@ -11,7 +11,9 @@ Docker Hub, stan maszyny `ops-stack` z 2026-08-03.
 - **Rationale**: Coolify wspiera Dockera. Wsparcie Podmana to otwarta od 2024 prośba
   (<https://github.com/coollabsio/coolify/discussions/3137>); opisane tam uruchomienia wymagały
   obejść. Grupa `docker` dawałaby każdemu procesowi operatora roota bez hasła.
-- **Zabezpieczenia**: `daemon.json` z `"ip": "127.0.0.1"` i `"selinux-enabled": true`; gniazdo
+- **Zabezpieczenia**: `daemon.json` z domyślną publikacją na `127.0.0.1`, także dla sieci Compose
+  (`default-network-opts`; samo `ip` dotyczy tylko sieci domyślnej). SELinux włącza już usługa
+  Dockera z Fedory, a powtórzenie opcji w pliku blokuje start demona. Gniazdo
   Dockera nie jest montowane do kontenerów (produkcyjny compose Coolify też go nie montuje).
 - **Alternatives considered**: Podman rootless (brak wsparcia, ryzyko przy aktualizacjach);
   Docker rootless (brak demona root, ale więcej konfiguracji i zgodność do sprawdzenia).
@@ -43,7 +45,9 @@ Docker Hub, stan maszyny `ops-stack` z 2026-08-03.
 - **Decision**: webhook ręczny per repo, `POST /webhooks/source/github/events/manual`.
 - **Rationale**: kontroler porównuje HMAC-SHA256 treści z `X-Hub-Signature-256` przez
   `hash_equals`; brak sekretu w aplikacji to odrzucenie. Podpis jest sprawdzany przed stanem
-  serwera, więc test podpisu nie wymaga działającego VPS.
+  serwera, więc test podpisu nie wymaga działającego VPS. Samą aplikację da się jednak utworzyć
+  tylko, gdy Coolify ma serwer uznany za dostępny: VPS albo `localhost` tuż po starcie, zanim
+  sprawdzanie połączenia go odznaczy.
 - **Uwaga**: `ping`, nieobsługiwane zdarzenia i usunięcie brancha dostają odpowiedź przed
   weryfikacją podpisu, ale nie uruchamiają deployu. Testy oceniają treść odpowiedzi i brak
   nowego deployu, nie sam kod HTTP.

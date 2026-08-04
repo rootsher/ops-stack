@@ -15,6 +15,8 @@ weryfikacja krok po kroku: `quickstart.md` w tym folderze spec.
 
 ## Zasady i pułapki
 
+- `.env` należy do roota: `APP_KEY` i hasło bazy wystarczą, by odczytać klucze SSH do VPS-ów.
+  Nie czytać go i nie zmieniać właściciela z powrotem.
 - Docker tylko przez `sudo`. Nie dodawać użytkownika do grupy `docker` (to root bez hasła).
 - Każdy port musi mieć prefiks `127.0.0.1:`. Porty Dockera omijają zwykłe reguły firewalld.
 - Nie montować gniazda Dockera i nie uruchamiać oficjalnego instalatora Coolify: działa jako

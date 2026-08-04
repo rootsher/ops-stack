@@ -66,7 +66,7 @@ classify() {
   case "$msgs" in
     *"No matching application or invalid signature"*) echo REJECTED ;;
     *"Deployment queued"*) echo DEPLOY_QUEUED ;;
-    *"Server is not functional"*) echo SIGNATURE_ACCEPTED_NO_DEPLOY ;;
+    *"Server is not functional"*|*"Deployments disabled"*|*"do not match watch paths"*|*"Skipping deployment"*) echo SIGNATURE_ACCEPTED_NO_DEPLOY ;;
     *) echo UNKNOWN ;;
   esac
 }

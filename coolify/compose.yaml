@@ -27,6 +27,7 @@ services:
       PHP_FPM_PM_START_SERVERS: "1"
       PHP_FPM_PM_MIN_SPARE_SERVERS: "1"
       PHP_FPM_PM_MAX_SPARE_SERVERS: "10"
+    networks: [default, backend]
     volumes:
       - coolify-data:/var/www/html/storage/app
     depends_on:
@@ -48,6 +49,7 @@ services:
       POSTGRES_USER: coolify
       POSTGRES_DB: coolify
       POSTGRES_PASSWORD: ${DB_PASSWORD:?run ./init-env.sh}
+    networks: [backend]
     volumes:
       - coolify-db:/var/lib/postgresql/data
     healthcheck:
@@ -61,14 +63,20 @@ services:
     restart: unless-stopped
     command: redis-server --save 20 1 --loglevel warning --requirepass ${REDIS_PASSWORD:?run ./init-env.sh}
     environment:
-      REDIS_PASSWORD: ${REDIS_PASSWORD:?run ./init-env.sh}
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?run ./init-env.sh}
+    networks: [backend]
     volumes:
       - coolify-redis:/data
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli -a $$REDIS_PASSWORD --no-auth-warning -e ping"]
+      test: ["CMD", "redis-cli", "-e", "ping"]
       interval: 5s
       retries: 10
       timeout: 2s
+
+networks:
+  # Database and Redis: no internet, not reachable from cloudflared.
+  backend:
+    internal: true
 
 volumes:
   coolify-data:

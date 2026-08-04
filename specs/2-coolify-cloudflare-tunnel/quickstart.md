@@ -17,7 +17,10 @@ sudo systemctl enable --now docker
 Jeśli `/etc/docker/daemon.json` już istnieje, najpierw go porównać, a nie nadpisywać. Nie
 dodawać użytkownika do grupy `docker`.
 
-Oczekiwane: `sudo docker info` pokazuje `selinux` w Security Options; strefa `remote` bez
+Przed `systemctl enable` sprawdzić plik razem z flagą z usługi Fedory:
+`sudo dockerd --validate --selinux-enabled --config-file /etc/docker/daemon.json`.
+
+Oczekiwane: `sudo docker version` pokazuje wersję 28 lub nowszą; `sudo docker info` pokazuje `selinux` w Security Options; strefa `remote` bez
 zmian; `systemctl is-active cloudflared` zwraca `active`; SSH przez tunel `pc` działa.
 
 Cofnięcie: `sudo docker compose down`, `sudo systemctl disable --now docker.service docker.socket`,
@@ -31,14 +34,25 @@ maszyny (usuwa interfejsy i reguły). `/var/lib/docker` zawiera dane Coolify; us
 
 ## 2. Coolify lokalnie
 
-1. `./init-env.sh`, potem `sudo docker compose up -d`. Zapisać kopię `APP_KEY` poza tą maszyną.
-2. `http://127.0.0.1:8000`: utworzyć konto administratora i włączyć 2FA.
+1. `./init-env.sh`, potem `sudo chown root:root .env`, żeby programy z konta operatora nie
+   mogły odczytać sekretów. Zapisać kopię `APP_KEY` poza tą maszyną (`sudo grep APP_KEY .env`).
+2. `sudo docker compose config -q`, potem `sudo docker compose up -d`. Od razu otworzyć
+   `http://coolify.localhost:8000`, utworzyć konto administratora i włączyć 2FA. Coolify
+   przyjmuje pierwszą rejestrację tylko przez 10 minut od startu; po tym czasie
+   `sudo docker compose restart coolify`. Nie używać adresu `127.0.0.1:8000` w przeglądarce:
+   ciasteczka panelu trafiałyby do innych lokalnych aplikacji na tym adresie.
 3. `ss -ltn`: porty 8000, 6001 i 6002 tylko na `127.0.0.1`. Próba z innego urządzenia w sieci
    ma się nie udać.
 4. `sudo docker compose down`, `sudo docker compose up -d`: konto nadal istnieje. Nie używać `down -v`,
    bo usuwa dane.
-5. Utworzyć w Coolify aplikację z przykładowego repo z sekretem webhooka i uruchomić
-   `./tests/webhook-signature.sh`: brak podpisu i zły podpis odrzucone, poprawny przyjęty.
+5. Sprawdzić, czy kontener dosięga SSH tej maszyny:
+   `sudo docker compose exec coolify curl -m 3 -v telnet://10.77.0.1:22`. Oczekiwany brak
+   połączenia. Jeśli się połączy, reguły Dockera omijają strefę `remote`; zablokowanie tego to
+   osobna decyzja o zmianie firewalla.
+6. `sudo docker compose restart coolify` i od razu utworzyć aplikację z przykładowego publicznego
+   repo na serwerze `localhost` (później Coolify uzna go za niedostępny) albo zrobić ten krok po
+   dodaniu VPS. Ustawić sekret webhooka i uruchomić `./tests/webhook-signature.sh`: brak podpisu
+   i zły podpis odrzucone, poprawny przyjęty. Deploy na `localhost` ma się nie udać.
 
 ## 3. Deploy na VPS (koszt, operator)
 
@@ -51,9 +65,12 @@ maszyny (usuwa interfejsy i reguły). `/var/lib/docker` zawiera dane Coolify; us
 
 ## 4. End-to-end (wymaga domeny w Cloudflare)
 
-1. `cloudflared tunnel login`, `tunnel create`, `tunnel route dns <tunel> <host>`; plik
-   poświadczeń przenieść do `coolify/`, a `~/.cloudflared/cert.pem` usunąć.
-2. Włączyć `compose.tunnel.yaml` zgodnie z `.env.example` i wykonać `sudo docker compose up -d`.
+1. `cloudflared tunnel login`, `tunnel create`, `tunnel route dns <tunel> <host>`; potem
+   `mv ~/.cloudflared/<UUID>.json ./tunnel-credentials.json`, `chmod 600 tunnel-credentials.json`
+   i usunąć `~/.cloudflared/cert.pem`.
+2. W `.env` (przez `sudo`) ustawić `COMPOSE_FILE=compose.yaml:compose.tunnel.yaml` i `TUNNEL_ID`.
+   Wykonać `test -f tunnel-credentials.json && sudo docker compose up -d`; bez tego pliku Docker
+   utworzyłby w jego miejscu katalog.
 3. `https://<host>/` i `https://<host>/login` zwracają 404.
 4. W GitHubie dodać webhook: adres z kontraktu, typ `application/json`, sekret z Coolify,
    tylko zdarzenie push.

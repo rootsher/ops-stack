@@ -113,7 +113,7 @@ done <<<"$py_out"
 # ---- git ignore state ----
 ignored() { git -C "$REPO" check-ignore -q -- "$REL/$1"; }
 tracked() { git -C "$REPO" ls-files --error-unmatch -- "$REL/$1" >/dev/null 2>&1; }
-for f in .env tunnel-credentials.json; do
+for f in .env .env.abc123 tunnel-credentials.json 8c1f0f5e-0000-4000-8000-000000000000.json; do
   if ignored "$f"; then pass "$f is git-ignored"; else fail "$f is git-ignored"; fi
   if tracked "$f"; then fail "$f is untracked" "tracked"; else pass "$f is untracked"; fi
 done
@@ -124,7 +124,30 @@ done
 # ---- daemon.json ----
 DJ="$CDIR/host/daemon.json"
 if [ -f "$DJ" ] && jq -e '.ip == "127.0.0.1"' "$DJ" >/dev/null 2>&1; then pass "daemon.json ip is 127.0.0.1"; else fail "daemon.json ip is 127.0.0.1"; fi
-if [ -f "$DJ" ] && jq -e '.["selinux-enabled"] == true' "$DJ" >/dev/null 2>&1; then pass "daemon.json selinux-enabled is true"; else fail "daemon.json selinux-enabled is true"; fi
+if jq -e '.["default-network-opts"].bridge["com.docker.network.bridge.host_binding_ipv4"] == "127.0.0.1"' "$DJ" >/dev/null 2>&1; then pass "daemon.json binds Compose networks to 127.0.0.1"; else fail "daemon.json binds Compose networks to 127.0.0.1"; fi
+# Fedora's docker.service passes --selinux-enabled; the same key in the file stops dockerd.
+if jq -e 'has("selinux-enabled") | not' "$DJ" >/dev/null 2>&1; then pass "daemon.json does not repeat selinux-enabled"; else fail "daemon.json does not repeat selinux-enabled"; fi
+
+# ---- tunnel bind mounts ----
+if python3 - "$CDIR/compose.tunnel.yaml" <<'PY'
+import sys, yaml
+v = yaml.safe_load(open(sys.argv[1]))["services"]["cloudflared"]["volumes"]
+ok = v and all(isinstance(m, str) and {"ro", "z"} <= set(m.rsplit(":", 1)[1].split(",")) for m in v)
+sys.exit(0 if ok else 1)
+PY
+then pass "tunnel mounts are read-only with SELinux label"; else fail "tunnel mounts are read-only with SELinux label"; fi
+
+# ---- network separation ----
+if python3 - "$CDIR/compose.yaml" "$CDIR/compose.tunnel.yaml" <<'PY'
+import sys, yaml
+c, t = (yaml.safe_load(open(p)) for p in sys.argv[1:])
+s = c["services"]
+ok = (c["networks"]["backend"].get("internal") is True
+      and s["coolify-db"]["networks"] == ["backend"] and s["coolify-redis"]["networks"] == ["backend"]
+      and "backend" not in (t["services"]["cloudflared"].get("networks") or []))
+sys.exit(0 if ok else 1)
+PY
+then pass "database and Redis are isolated from cloudflared"; else fail "database and Redis are isolated from cloudflared"; fi
 
 # ---- init-env.sh in a temp copy ----
 secret_vals() { # file -> "KEY=VALUE" lines for secret-like keys with non-empty value
@@ -133,8 +156,7 @@ secret_vals() { # file -> "KEY=VALUE" lines for secret-like keys with non-empty 
 mkcopy() {
   local d="$1"
   mkdir -p "$d"
-  cp -r "$CDIR/." "$d/"
-  rm -f "$d/.env" "$d/tunnel-credentials.json"
+  cp "$CDIR/init-env.sh" "$d/"
 }
 if [ -f "$CDIR/init-env.sh" ]; then
   A="$TMP/a/coolify"; B="$TMP/b/coolify"
