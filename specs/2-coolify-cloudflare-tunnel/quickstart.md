@@ -45,10 +45,17 @@ maszyny (usuwa interfejsy i reguły). `/var/lib/docker` zawiera dane Coolify; us
    ma się nie udać.
 4. `sudo docker compose down`, `sudo docker compose up -d`: konto nadal istnieje. Nie używać `down -v`,
    bo usuwa dane.
-5. Sprawdzić, czy kontener dosięga SSH tej maszyny:
-   `sudo docker compose exec coolify curl -m 3 -v telnet://10.77.0.1:22`. Oczekiwany brak
-   połączenia. Jeśli się połączy, reguły Dockera omijają strefę `remote`; zablokowanie tego to
-   osobna decyzja o zmianie firewalla.
+5. Zablokować kontenerom dostęp do SSH tej maszyny. Reguły Dockera omijają strefę `remote`
+   (potwierdzone 2026-08-03: bez tej reguły sshd odpowiadał kontenerowi):
+
+   ```bash
+   sudo firewall-cmd --zone=docker --add-rich-rule='rule family="ipv4" destination address="10.77.0.1" drop'
+   sudo docker compose exec coolify sh -c 'curl -sS -m 5 http://10.77.0.1:22; echo "ssh rc=$?"; curl -sS -m 5 -o /dev/null https://github.com; echo "internet rc=$?"'
+   ```
+
+   Oczekiwane `ssh rc=28` i `internet rc=0`; `ssh rc=1` oznacza, że sshd odpowiedział. Potem
+   powtórzyć pierwszą komendę z `--permanent`. Cofnięcie: `--remove-rich-rule` z tą samą regułą,
+   bez `--permanent` i z nim.
 6. `sudo docker compose restart coolify` i od razu utworzyć aplikację z przykładowego publicznego
    repo na serwerze `localhost` (później Coolify uzna go za niedostępny) albo zrobić ten krok po
    dodaniu VPS. Ustawić sekret webhooka i uruchomić `./tests/webhook-signature.sh`: brak podpisu

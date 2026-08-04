@@ -19,6 +19,8 @@ weryfikacja krok po kroku: `quickstart.md` w tym folderze spec.
   Nie czytać go i nie zmieniać właściciela z powrotem.
 - Docker tylko przez `sudo`. Nie dodawać użytkownika do grupy `docker` (to root bez hasła).
 - Każdy port musi mieć prefiks `127.0.0.1:`. Porty Dockera omijają zwykłe reguły firewalld.
+- Kontenery wchodzą na hosta strefą firewalld `docker` (ACCEPT), z pominięciem strefy `remote`.
+  Reguła `drop` dla `10.77.0.1` w strefie `docker` chroni sshd; nie usuwać.
 - Nie montować gniazda Dockera i nie uruchamiać oficjalnego instalatora Coolify: działa jako
   root, zmienia `daemon.json` i dopisuje klucz SSH do roota. Serwer `localhost` w panelu jest
   celowo nieosiągalny, bo apki wdrażamy wyłącznie na VPS-y.
