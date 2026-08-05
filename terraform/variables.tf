@@ -13,3 +13,8 @@ variable "apps" {
   }))
   default = {}
 }
+
+variable "coolify_ssh_public_key" {
+  description = "Public key of Coolify's \"coolify-app-servers\" key pair; lets Coolify deploy to new servers."
+  type        = string
+}

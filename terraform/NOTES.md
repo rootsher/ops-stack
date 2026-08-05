@@ -25,3 +25,12 @@ Przy każdej zmianie w `modules/app-vps/main.tf` sprawdź `terraform graph`, że
   osobny etap (Ansible, issue #3) - nie tutaj.
 - `terraform.tfvars` (realny, z tokenem) jest gitignored; commituje się tylko
   `terraform.tfvars.example` z fałszywymi, dokumentacyjnymi IP (RFC 5737).
+
+## Zapora i klucze
+
+- Porty 80/443 są otwarte tylko dla zakresów Cloudflare (lista w `modules/app-vps/main.tf`,
+  źródło: cloudflare.com/ips). Każda domena apki musi więc iść przez proxy Cloudflare.
+- `ssh_allowed_ips` to publiczny adres maszyny `ops-stack`. Gdy dostawca go zmieni, nowe deploye
+  staną do czasu poprawki w `terraform.tfvars` i `apply`; działające apki nie ucierpią.
+- Klucz publiczny Coolify trafia na serwer tylko przy jego tworzeniu. `ignore_changes` na
+  `ssh_keys` chroni istniejący serwer przed odtworzeniem; serwer `demo` dostał klucz ręcznie.

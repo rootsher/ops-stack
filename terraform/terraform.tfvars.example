@@ -12,3 +12,6 @@ apps = {
     ssh_allowed_ips = ["203.0.113.20/32"] # RFC 5737 example IP - replace with your own
   }
 }
+
+# Coolify panel: Keys & Tokens > Private Keys > coolify-app-servers > Public key
+coolify_ssh_public_key = "ssh-ed25519 AAAA... coolify"
