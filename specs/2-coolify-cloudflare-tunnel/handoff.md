@@ -2,35 +2,33 @@
 
 ## What was done
 
-- Spec, plan (zatwierdzony) i `tasks.md`.
-- Katalog `coolify/`: pliki compose, trasy tunelu, generator `.env`, `daemon.json`, testy.
-  Zadania T001-T005, T008-T010, T012, T017, T018 zrobione.
-- `coolify/tests/config.sh` przechodzi. `tests/webhook-signature.sh` sprawdzony tylko na atrapie
-  serwera, nie na prawdziwym Coolify.
-- Przegląd kodu i bezpieczeństwa wykonany przed pierwszym uruchomieniem; poprawki w commicie
-  `fix(coolify): address review findings before first start`.
+- PR otwarty: <https://github.com/rootsher/ops-stack/pull/8> (`Refs #2`, issue zostaje otwarte).
+- `coolify/` gotowe i uruchomione na maszynie `ops-stack`. Zadania T001-T012, T017, T018 zrobione.
+- Na żywo sprawdzone: start, trwałość danych po `down`/`up`, porty tylko na `127.0.0.1`,
+  odrzucanie webhooków bez podpisu i z błędnym podpisem, przyjęcie poprawnego.
+- Docker i reguła zapory zapisane też w repo `pc-config` (`docker/`).
 
 ## Decisions made this session
 
-- Zwykły Docker przez `sudo`, bez grupy `docker` (wybór operatora; Podman nie jest wspierany
-  przez Coolify).
+- Zwykły Docker przez `sudo`, bez grupy `docker`. Podman nie jest oficjalnie wspierany.
 - Przez tunel tylko ścieżka webhooka; panel wyłącznie lokalnie.
-- Aplikacje tylko na VPS z Terraform. Domena jeszcze nie istnieje, jest parametrem.
-- `.env` należy do roota, bo `APP_KEY` i hasło bazy dają dostęp do kluczy SSH do VPS-ów.
-- PR używa `Refs #2`, dopóki nie przejdzie test end-to-end.
+- Kontenerom zablokowano `10.77.0.1` regułą w strefie firewalld `docker`, bo omijały strefę
+  `remote` i dosięgały sshd.
+- `Refs #2` zamiast `Closes #2`, dopóki nie przejdzie test z domeną.
 
 ## Gate state
 
-`approvals.plan: approved`, `stage: implementing`.
+`approvals.plan: approved`, `stage: handed-off`. Implementację ocenia operator w PR.
 
 ## What did not work or is blocked
 
-- Docker nie jest zainstalowany (sudo, operator), więc nic nie było uruchomione na żywo. Pliki
-  compose nie przeszły jeszcze nawet `docker compose config`.
-- T013, T015: potrzebny VPS. Polecenia `terraform` nie ma teraz w systemie.
-- T014, T016: potrzebna domena w Cloudflare.
-- Niesprawdzone: czy kontenery dosięgają sshd na `10.77.0.1:22` z pominięciem strefy `remote`.
+- T013, T015: potrzebny VPS z Terraform (token Hetznera, zgoda na koszt). Polecenia `terraform`
+  nie ma w systemie. Do tego czasu nie było żadnego prawdziwego deployu.
+- T014, T016: potrzebna domena w Cloudflare. Kontener `cloudflared` nie był uruchamiany.
+- Niepotwierdzone: czy reguła zapory przetrwa restart PC.
+- W Coolify został projekt testowy `webhook-test` przypisany do nieosiągalnego `localhost`.
+  Przy T013 utworzyć aplikację na VPS z nowym sekretem, a ten projekt usunąć.
 
 ## Next step
 
-Operator wykonuje `quickstart.md` sekcja 0 (instalacja Dockera), T006.
+Operator przegląda i scala PR #8.
