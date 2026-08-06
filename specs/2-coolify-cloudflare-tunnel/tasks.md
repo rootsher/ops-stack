@@ -43,7 +43,7 @@ Oznaczenia: `[P]` = można równolegle (inne pliki, brak zależności), `[USn]` 
 
 - [X] T012 [US2] Utworzyć `coolify/compose.tunnel.yaml`: `cloudflared` przypięty digestem, bez portów, konfiguracja i poświadczenia tylko do odczytu; włączany przez `COMPOSE_FILE` w `.env`
 - [X] T013 [US2] **(operator, VPS)** Postawić VPS testowy i wdrożyć na nim aplikację (quickstart.md sekcja 3, kroki 1-3)
-- [ ] T014 [US2] **(operator, domena)** Utworzyć tunel, rekord DNS i webhook, sprawdzić deploy po pushu (quickstart.md sekcja 4, kroki 1-5)
+- [X] T014 [US2] **(operator, domena)** Utworzyć tunel, rekord DNS i webhook, sprawdzić deploy po pushu (quickstart.md sekcja 4, kroki 1-5)
 
 ## Phase 6: US4 - Wyłączenie ops-stack nie rusza apek (P2)
 
