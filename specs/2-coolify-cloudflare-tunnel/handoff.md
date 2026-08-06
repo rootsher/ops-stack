@@ -20,15 +20,22 @@
 
 `approvals.plan: approved`, `stage: handed-off`. Implementację ocenia operator w PR.
 
+## Update: VPS i domena
+
+- VPS `demo` odtworzony przez Terraform z kluczem Coolify; Coolify podłączył go bez ręcznych
+  kroków na serwerze. Zapora: 80/443 tylko z Cloudflare, SSH tylko z adresu maszyny `ops-stack`.
+- `https://demo-app.example.com` odpowiada 200 przez proxy Cloudflare (tryb Full strict).
+  Konwencja: `<nazwa>-app.example.com`.
+- Tunel `ops-stack-webhooks` i rekord `hooks.example.com` istnieją, poświadczenia w
+  `coolify/tunnel-credentials.json`. Rekordy DNS i tryb SSL ustawiono w panelu, nie w kodzie.
+
 ## What did not work or is blocked
 
-- T013, T015: potrzebny VPS z Terraform (token Hetznera, zgoda na koszt). Polecenia `terraform`
-  nie ma w systemie. Do tego czasu nie było żadnego prawdziwego deployu.
-- T014, T016: potrzebna domena w Cloudflare. Kontener `cloudflared` nie był uruchamiany.
-- Niepotwierdzone: czy reguła zapory przetrwa restart PC.
-- W Coolify został projekt testowy `webhook-test` przypisany do nieosiągalnego `localhost`.
-  Przy T013 utworzyć aplikację na VPS z nowym sekretem, a ten projekt usunąć.
+- Tunel nie działa, dopóki operator nie włączy go w `.env` (sudo) i nie wykona `up -d`.
+- T014, T016: potrzebne repo testowe, do którego można pushować, i działający tunel.
+- T015: potrzebne zatrzymanie Coolify (sudo).
+- Niepotwierdzone: czy reguła zapory na PC przetrwa restart.
 
 ## Next step
 
-Operator przegląda i scala PR #8.
+Włączyć tunel i utworzyć repo testowe dla webhooka (T014).

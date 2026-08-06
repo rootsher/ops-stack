@@ -33,4 +33,4 @@ Przy każdej zmianie w `modules/app-vps/main.tf` sprawdź `terraform graph`, że
 - `ssh_allowed_ips` to publiczny adres maszyny `ops-stack`. Gdy dostawca go zmieni, nowe deploye
   staną do czasu poprawki w `terraform.tfvars` i `apply`; działające apki nie ucierpią.
 - Klucz publiczny Coolify trafia na serwer tylko przy jego tworzeniu. `ignore_changes` na
-  `ssh_keys` chroni istniejący serwer przed odtworzeniem; serwer `demo` dostał klucz ręcznie.
+  `ssh_keys` chroni istniejący serwer przed odtworzeniem, gdy klucz się zmieni.
