@@ -1,0 +1,5 @@
+# No hostname and no tunnel id here: the domain is only used when creating the DNS record.
+ingress:
+  - path: ^/webhooks/source/github/events/manual$
+    service: http://coolify:8080
+  - service: http_status:404

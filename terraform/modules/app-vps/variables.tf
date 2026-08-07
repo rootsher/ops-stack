@@ -29,3 +29,8 @@ variable "ssh_allowed_ips" {
     error_message = "ssh_allowed_ips must contain at least one CIDR range; SSH must never be left open to the entire internet."
   }
 }
+
+variable "ssh_key_ids" {
+  description = "Hetzner SSH key IDs authorized for root when the server is created."
+  type        = list(string)
+}

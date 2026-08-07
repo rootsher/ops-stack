@@ -1,5 +1,8 @@
 # Research: Provisioning VPS na Hetznerze z firewallem dla app-*
 
+> **Aktualizacja (issue #2)**: porty 80/443 są zawężone do zakresów Cloudflare, a serwer dostaje
+> klucz SSH Coolify. Stan bieżący: `terraform/NOTES.md`.
+
 ## 1. Provider Terraform dla Hetzner Cloud
 
 **Decision**: `hetznercloud/hcloud` (oficjalny provider Hetznera w Terraform Registry).

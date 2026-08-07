@@ -1,0 +1,21 @@
+services:
+  cloudflared:
+    image: docker.io/cloudflare/cloudflared:2026.11.1@sha256:e613aadbc2d9511785d2e67a86b0c8ac18dd63a3f9af0d06faf04cbfdcb35f2d
+    restart: unless-stopped
+    command: >-
+      tunnel --no-autoupdate --config /etc/cloudflared/config.yml
+      run --cred-file /etc/cloudflared/credentials.json ${TUNNEL_ID:?set TUNNEL_ID in .env}
+    # Must match the owner of tunnel-credentials.json (0600).
+    user: "${TUNNEL_UID:?run ./init-env.sh}:${TUNNEL_GID:?run ./init-env.sh}"
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    # Short syntax on purpose: with create_host_path: false Compose silently drops the SELinux
+    # label and cloudflared cannot read the files.
+    volumes:
+      - ./cloudflared.yml:/etc/cloudflared/config.yml:ro,z
+      - ./tunnel-credentials.json:/etc/cloudflared/credentials.json:ro,z
+    depends_on:
+      coolify:
+        condition: service_healthy

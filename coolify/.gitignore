@@ -1,0 +1,5 @@
+.env
+.env.*
+!.env.example
+# cloudflared writes credentials as <UUID>.json
+/*.json

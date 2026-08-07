@@ -29,7 +29,7 @@ fully offline - you just can't ship a new version until it's back.
 
 ## Technology choices
 
-Decided in chat (2026-06-15), not yet implemented - see the open issues below.
+Decided in chat (2026-06-15); implementation progress is tracked in the issues below.
 
 - **Compute**: Hetzner Cloud VPS, one per app (CX23-class, ~€4.35/mo each as of 2026-12;
   Hetzner's API lists this tier as `cx23`, not `cx22` - confirmed against the live API
@@ -40,7 +40,10 @@ Decided in chat (2026-06-15), not yet implemented - see the open issues below.
 - **CI/CD**: CI entirely on GitHub Actions (build/test), in each `app-*` repo. CD (the actual
   release) is triggered from `ops-stack`, which runs **Coolify** (self-hosted, free) as the
   single deploy orchestrator for every app - no per-VPS deploy tooling. Coolify is exposed to
-  GitHub's webhooks via a **Cloudflare Tunnel** (no open port on the home network).
+  GitHub's webhooks via a **Cloudflare Tunnel** (no open port on the home network). The tunnel
+  forwards only the GitHub webhook path; the Coolify panel is reachable on `127.0.0.1` only.
+  Runs on regular Docker through `sudo` (operator not in the `docker` group). See
+  `coolify/NOTES.md`.
 - **App VPS shape**: every `app-*` VPS runs the same baseline agents (Coolify remote agent,
   Grafana Alloy, backup agent) regardless of the app's internal stack. A shared Ansible role
   provides this baseline. The apps themselves will usually (not necessarily) share one
@@ -60,11 +63,18 @@ Decided in chat (2026-06-15), not yet implemented - see the open issues below.
   storage wins here.
 - **Network security - layered, not either/or**: Hetzner Cloud Firewall (network perimeter:
   SSH restricted to the owner's IP, internal ports never public) + Cloudflare (L7 WAF/DDoS in
-  front of each app's public domain, once a domain exists to protect - not yet built).
+  front of each app's public domain). Ports 80/443 accept only Cloudflare's IP ranges, so the
+  server cannot be reached directly. Those ranges are shared by all Cloudflare customers, so an
+  app must not treat them as proof that a request passed this zone's rules.
+- **Domains**: every app gets a fallback address `<name>-app.example.com` (proxied by
+  Cloudflare) that works alongside its own domain. One level deep on purpose: the free
+  Cloudflare certificate does not cover `x.y.example.com`.
 
 ## Current status
 
-Fresh repository. No code yet. Five GitHub issues capture the minimal path to get one app
+Issue #1 is done (`terraform/`). Issue #2 (`coolify/`) works end to end: a push
+to `rootsher/app-demo` deploys to the `demo` VPS at `demo-app.example.com` through the
+`hooks.example.com` tunnel. Five GitHub issues capture the minimal path to get one app
 running end-to-end (provisioned, deployable, observed, backed up), in dependency order:
 
 1. [#1](https://github.com/rootsher/ops-stack/issues/1) - Terraform: VPS + firewall on Hetzner
@@ -76,7 +86,6 @@ running end-to-end (provisioned, deployable, observed, backed up), in dependency
 #3 depends on #1 and #2 (needs a VPS, and registers into Coolify). #4 and #5 only become
 meaningful once #3 is done (they need a real app/database running to back up or observe).
 
-Deliberately deferred, not in scope yet: Cloudflare Access on the tunnel, origin-locking the
-Hetzner firewall to Cloudflare's IP ranges, WAF rules beyond Cloudflare's managed defaults,
+Deliberately deferred, not in scope yet: Cloudflare Access on the tunnel, Authenticated Origin Pulls, WAF rules beyond Cloudflare's managed defaults,
 per-app alerting, automated backup audits/restore-drills. Revisit once the above five are
 done and a real app exists to test them against.
