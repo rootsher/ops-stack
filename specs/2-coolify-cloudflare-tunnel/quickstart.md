@@ -61,14 +61,20 @@ maszyny (usuwa interfejsy i reguły). `/var/lib/docker` zawiera dane Coolify; us
    dodaniu VPS. Ustawić sekret webhooka i uruchomić `./tests/webhook-signature.sh`: brak podpisu
    i zły podpis odrzucone, poprawny przyjęty. Deploy na `localhost` ma się nie udać.
 
-## 3. Deploy na VPS (koszt, operator)
+## 3. Deploy na VPS (koszt VPS, wymaga domeny w Cloudflare)
 
-1. W `terraform/` dodać apkę testową z publicznym IP tej maszyny w `ssh_allowed_ips` i wykonać
-   `terraform apply`. Jeśli brakuje polecenia `terraform`, najpierw je zainstalować.
-2. Dodać klucz publiczny z Coolify do `authorized_keys` roota na VPS, dodać serwer w Coolify i
-   przejść jego walidację.
-3. Przenieść aplikację testową na ten serwer i wdrożyć ją ręcznie. Ma odpowiadać na porcie 80.
-4. `sudo docker compose down` i przez co najmniej 5 minut odpytywać aplikację: 100% odpowiedzi.
+1. W Coolify (Keys & Tokens -> Private Keys) wygenerować parę ED25519 `coolify-app-servers` i
+   wpisać jej klucz publiczny jako `coolify_ssh_public_key` w `terraform/terraform.tfvars`.
+2. Tam też dodać apkę z publicznym IP tej maszyny w `ssh_allowed_ips` i wykonać
+   `terraform apply`. Serwer istniejący przed tą zmianą nie dostanie klucza sam: dopisać go do
+   `authorized_keys` roota albo odtworzyć serwer.
+3. W Cloudflare dodać rekord A `<nazwa>-app.<domena>` na IP serwera z włączonym proxy i ustawić
+   tryb SSL/TLS "Full (strict)".
+4. Dodać serwer w Coolify z kluczem `coolify-app-servers` i przejść walidację (instaluje Dockera).
+5. Utworzyć aplikację na tym serwerze z domeną `https://<nazwa>-app.<domena>` i wdrożyć ją. Ma
+   odpowiadać pod tym adresem; wejście wprost na IP serwera ma się nie udać.
+6. `sudo docker compose stop` i przez co najmniej 5 minut odpytywać ten adres: 100% odpowiedzi.
+   Potem `sudo docker compose start`.
 
 ## 4. End-to-end (wymaga domeny w Cloudflare)
 

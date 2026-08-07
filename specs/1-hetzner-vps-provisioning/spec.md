@@ -1,5 +1,8 @@
 # Feature Specification: Provisioning VPS na Hetznerze z firewallem dla app-*
 
+> **Aktualizacja (issue #2)**: porty 80/443 są zawężone do zakresów Cloudflare, a serwer dostaje
+> klucz SSH Coolify. Stan bieżący: `terraform/NOTES.md`.
+
 **Feature Branch**: `issue-1`
 
 **Created**: 2026-08-03

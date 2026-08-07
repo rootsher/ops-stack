@@ -104,8 +104,8 @@ coolify/
 NOTES.md                     # aktualizacja sekcji statusu i decyzji
 ```
 
-**Structure Decision**: jeden katalog `coolify/` obok `terraform/`. Kod Terraform z issue #1
-nie jest zmieniany.
+**Structure Decision**: jeden katalog `coolify/` obok `terraform/`. Po akceptacji planu
+zmieniono też `terraform/`: porty 80/443 tylko z Cloudflare i klucz SSH Coolify na nowych VPS-ach.
 
 ## Kolejność i zakres weryfikacji
 
@@ -113,7 +113,7 @@ nie jest zmieniany.
 |---|---|---|
 | 1. Offline | porty, trasy, brak sekretów w Gicie | niczego poza `cloudflared` i compose |
 | 2. Lokalnie | start, trwałość danych, panel tylko lokalnie, odrzucanie złych podpisów | instalacji Dockera (sudo, operator) |
-| 3. VPS | deploy testowej apki; apka działa po wyłączeniu Coolify i tunelu | VPS z Terraform (koszt, operator) |
+| 3. VPS | deploy testowej apki; apka działa po wyłączeniu Coolify i tunelu | VPS z Terraform (koszt, operator) i domeny w Cloudflare |
 | 4. End-to-end | push do GitHuba wyzwala deploy przez publiczny adres | domeny w Cloudflare |
 
 PR można otworzyć po etapach 1 i 2. Etapy 3 i 4 pozostaną w nim jako niewykonane, dopóki
@@ -132,8 +132,8 @@ etapem 4: użyje `Refs #2`, a `Closes #2` dopiero, gdy etap 4 przejdzie.
   stan tunelu `pc`; `quickstart.md` zawiera cofnięcie instalacji.
 - **Zdarzenie "ping" z GitHuba dostaje odpowiedź bez sprawdzenia sekretu.** Zielony ping nie
   dowodzi poprawnej konfiguracji; dowodem jest dopiero push.
-- **VPS z issue #1 nie ma klucza SSH.** Do testu operator dodaje klucz publiczny Coolify
-  ręcznie. Zautomatyzuje to issue #3.
+- **Do VPS-a może się zalogować tylko Coolify.** Terraform wgrywa wyłącznie jego klucz. Dostęp
+  operatora i Ansible trzeba dodać w issue #3.
 
 ## Complexity Tracking
 

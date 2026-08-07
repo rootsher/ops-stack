@@ -1,5 +1,9 @@
 # Kontrakt: moduł Terraform `terraform/modules/app-vps`
 
+> **Aktualizacja (issue #2)**: porty 80/443 są zawężone do zakresów Cloudflare, a serwer dostaje
+> klucz SSH Coolify. Stan bieżący: `terraform/NOTES.md`. Dodatkowe wymagane wejścia:
+> `ssh_key_ids` (moduł) i `coolify_ssh_public_key` (root).
+
 Jedyny "interfejs" tej funkcji to wejścia/wyjścia modułu Terraform - to one są konsumowane
 przez root config (`terraform/`) i, docelowo, przez Ansible (issue #3, poprzez output root
 configu).

@@ -1,4 +1,4 @@
-# HTTP(S) only from Cloudflare, so its proxy cannot be bypassed by connecting to the server IP.
+# HTTP(S) only from Cloudflare, so the server cannot be reached directly by its IP.
 # Source: https://www.cloudflare.com/ips/
 locals {
   cloudflare_ips = [

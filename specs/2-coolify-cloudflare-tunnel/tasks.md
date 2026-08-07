@@ -38,19 +38,19 @@ Oznaczenia: `[P]` = można równolegle (inne pliki, brak zależności), `[USn]` 
 
 ## Phase 5: US2 - Push do GitHuba wyzwala deploy (P1)
 
-**Cel**: push rusza deploy przez publiczny adres. **Zablokowane do czasu dodania domeny.**
+**Cel**: push rusza deploy przez publiczny adres.
 **Test niezależny**: quickstart.md sekcja 4, kroki 1-5.
 
 - [X] T012 [US2] Utworzyć `coolify/compose.tunnel.yaml`: `cloudflared` przypięty digestem, bez portów, konfiguracja i poświadczenia tylko do odczytu; włączany przez `COMPOSE_FILE` w `.env`
-- [X] T013 [US2] **(operator, VPS)** Postawić VPS testowy i wdrożyć na nim aplikację (quickstart.md sekcja 3, kroki 1-3)
+- [X] T013 [US2] **(operator, VPS)** Postawić VPS testowy i wdrożyć na nim aplikację (quickstart.md sekcja 3, kroki 1-5)
 - [X] T014 [US2] **(operator, domena)** Utworzyć tunel, rekord DNS i webhook, sprawdzić deploy po pushu (quickstart.md sekcja 4, kroki 1-5)
 
 ## Phase 6: US4 - Wyłączenie ops-stack nie rusza apek (P2)
 
 **Cel**: aplikacja działa bez Coolify i tunelu; nowe deploye czekają.
-**Test niezależny**: quickstart.md sekcja 3, krok 4 oraz sekcja 4, krok 6.
+**Test niezależny**: quickstart.md sekcja 3, krok 6 oraz sekcja 4, krok 6.
 
-- [ ] T015 [US4] **(operator, VPS)** Zatrzymać Coolify i przez 5 minut odpytywać aplikację (quickstart.md sekcja 3, krok 4)
+- [ ] T015 [US4] **(operator, VPS)** Zatrzymać Coolify i przez 5 minut odpytywać aplikację (quickstart.md sekcja 3, krok 6)
 - [X] T016 [US4] **(operator, domena)** Zatrzymać tunel, zrobić push, przywrócić tunel i ponowić webhook (quickstart.md sekcja 4, krok 6)
 
 ## Phase 7: Polish
@@ -69,4 +69,4 @@ Oznaczenia: `[P]` = można równolegle (inne pliki, brak zależności), `[USn]` 
 
 1. Najpierw wszystkie pliki i test offline: T001-T005, T008-T010, T012, T017, T018.
 2. Potem US1 i US3 na żywo: T006, T007, T011 (MVP, warunek otwarcia PR).
-3. T013-T016 czekają na VPS i domenę. Pozostają niezaznaczone, a PR używa `Refs #2`.
+3. T013-T016 po udostępnieniu VPS i domeny.

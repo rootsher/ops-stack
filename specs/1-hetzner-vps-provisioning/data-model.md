@@ -28,7 +28,7 @@ Terraform i nie wymaga dodatkowej logiki w tym module); usuwany przy usunięciu 
 |---|---|---|---|
 | `app_name` | string | tak | Powiązanie z VPS tej samej apki (ta sama nazwa/klucz). |
 | `ssh_allowed_ips` | list(string) | tak, brak defaultu | Zakres(y) IP dopuszczone na porcie 22. Pusta/brak wartości = błąd walidacji przed `apply` (FR-004). |
-| reguły portów 80/443 | - | - | Stałe, zawsze dopuszczone z `0.0.0.0/0` i `::/0`; niekonfigurowalne w tym issue (poza zakresem: ograniczenie do zakresów Cloudflare). |
+| reguły portów 80/443 | - | - | Stałe, dopuszczone tylko z zakresów IP Cloudflare (zawężone w issue #2). |
 | polityka domyślna | - | - | Niejawna: każdy port bez reguły `rule` jest blokowany (natywne zachowanie Hetzner Cloud Firewall, patrz `research.md` sekcja 2). |
 
 **Relacje**: jeden Firewall apki <-> dokładnie jeden VPS apki.

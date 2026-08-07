@@ -56,9 +56,10 @@ Docker Hub, stan maszyny `ops-stack` z 2026-08-03.
 
 ## 5. Domena
 
-- **Decision**: domena nie występuje w plikach w repo; podaje się ją raz, przy tworzeniu
+- **Decision**: domena nie występuje w plikach `coolify/`; podaje się ją raz, przy tworzeniu
   rekordu DNS tunelu. `compose.tunnel.yaml` jest włączany dopiero wtedy.
-- **Rationale**: decyzja operatora (Clarifications): domeny jeszcze nie ma.
+- **Rationale**: decyzja operatora (Clarifications): domeny jeszcze nie było. Od 2026-08-03 używana jest
+  `example.com`: `hooks.` dla webhooków i `<nazwa>-app.` dla apek.
 - **Alternatives considered**: `trycloudflare.com` (adres zmienia się przy każdym starcie).
 
 ## 6. Sekrety

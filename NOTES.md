@@ -64,7 +64,8 @@ Decided in chat (2026-06-15); implementation progress is tracked in the issues b
 - **Network security - layered, not either/or**: Hetzner Cloud Firewall (network perimeter:
   SSH restricted to the owner's IP, internal ports never public) + Cloudflare (L7 WAF/DDoS in
   front of each app's public domain). Ports 80/443 accept only Cloudflare's IP ranges, so the
-  proxy cannot be bypassed.
+  server cannot be reached directly. Those ranges are shared by all Cloudflare customers, so an
+  app must not treat them as proof that a request passed this zone's rules.
 - **Domains**: every app gets a fallback address `<name>-app.example.com` (proxied by
   Cloudflare) that works alongside its own domain. One level deep on purpose: the free
   Cloudflare certificate does not cover `x.y.example.com`.
@@ -85,6 +86,6 @@ running end-to-end (provisioned, deployable, observed, backed up), in dependency
 #3 depends on #1 and #2 (needs a VPS, and registers into Coolify). #4 and #5 only become
 meaningful once #3 is done (they need a real app/database running to back up or observe).
 
-Deliberately deferred, not in scope yet: Cloudflare Access on the tunnel, WAF rules beyond Cloudflare's managed defaults,
+Deliberately deferred, not in scope yet: Cloudflare Access on the tunnel, Authenticated Origin Pulls, WAF rules beyond Cloudflare's managed defaults,
 per-app alerting, automated backup audits/restore-drills. Revisit once the above five are
 done and a real app exists to test them against.

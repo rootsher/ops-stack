@@ -24,7 +24,7 @@ terraform plan -var-file=terraform.tfvars
 ```
 
 Oczekiwany efekt: plan pokazuje utworzenie jednego `hcloud_server` i jednego
-`hcloud_firewall` na każdy wpis w `var.apps`, bez błędów. Jeśli `ssh_allowed_ips` dla
+`hcloud_firewall` na każdy wpis w `var.apps` oraz jednego wspólnego `hcloud_ssh_key`, bez błędów. Jeśli `ssh_allowed_ips` dla
 jakiejkolwiek apki jest puste, `plan` MUSI zakończyć się błędem walidacji (patrz
 [contracts/module-interface.md](./contracts/module-interface.md)) - to jest dowód na
 FR-004/Edge Case #1 bez kontaktu z realnym Hetznerem.
@@ -42,10 +42,11 @@ tworzy prawdziwy, płatny VPS na koncie operatora.
    zaglądania do panelu Hetznera (SC-004).
 5. Sprawdź User Story 2 (Acceptance Scenarios 1-3):
    - Połączenie na port inny niż 22/80/443 z dowolnego adresu -> odrzucone.
-   - `ssh` na port 22 z adresu z `ssh_allowed_ips` -> udane.
+   - Port 22 z adresu z `ssh_allowed_ips` -> osiągalny. Zalogować może się tylko Coolify: serwer
+     dostaje przy tworzeniu wyłącznie jego klucz.
    - `ssh` na port 22 z innego adresu (np. przez zewnętrzny serwer/VPN) -> odrzucone.
-   - Połączenie HTTP na port 80 lub 443 z dowolnego adresu -> przechodzi przez firewall
-     (serwer nie musi tam niczego nasłuchiwać - liczy się, że firewall nie blokuje).
+   - Połączenie na port 80 lub 443 wprost na IP serwera -> zablokowane; przez proxy Cloudflare ->
+     przechodzi (od issue #2, patrz `terraform/NOTES.md`).
 6. Sprawdź User Story 1 Scenario 2: zmień `server_type` dla tej apki w `terraform.tfvars` i
    uruchom ponownie `terraform apply` - zmiana ma zostać odzwierciedlona bez ręcznej
    interwencji w panelu.
