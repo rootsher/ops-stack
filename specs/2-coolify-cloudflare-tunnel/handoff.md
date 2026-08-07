@@ -39,7 +39,7 @@
 
 - T015: próba trwała 82 s zamiast 5 minut z SC-004; operator uznał ją za zaliczoną.
 - Na VPS `demo` loguje się tylko Coolify; klucz operatora do dodania w issue #3.
-- Niepotwierdzone: czy reguła zapory na PC przetrwa restart.
+- Po restarcie PC reguła zapory została, a Coolify i tunel wstały same (sprawdzone).
 - W projekcie Coolify `webhook-test` zostały dwie nieużywane aplikacje `coolify-examples`.
 
 ## Next step
