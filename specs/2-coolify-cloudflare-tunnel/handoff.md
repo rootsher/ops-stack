@@ -29,13 +29,19 @@
 - Tunel `ops-stack-webhooks` i rekord `hooks.example.com` istnieją, poświadczenia w
   `coolify/tunnel-credentials.json`. Rekordy DNS i tryb SSL ustawiono w panelu, nie w kodzie.
 
+- Tunel działa. Publicznie odpowiada tylko ścieżka webhooka, `/` i `/login` dają 404.
+- Prywatne repo `rootsher/app-demo` (deploy key tylko do odczytu, webhook z sekretem): push
+  wdraża się sam, nowa wersja była na stronie po 45 s.
+- Próba z wyłączonym Coolify i tunelem: 82 s, 15 z 15 odpowiedzi poprawnych. Push w tym czasie
+  nie wdrożył się (webhook 530), a po ponowieniu webhooka wszedł po 41 s.
+- Szablon apek i skrypt dodawania apki: issue #9.
+
 ## What did not work or is blocked
 
-- Tunel nie działa, dopóki operator nie włączy go w `.env` (sudo) i nie wykona `up -d`.
-- T014, T016: potrzebne repo testowe, do którego można pushować, i działający tunel.
-- T015: potrzebne zatrzymanie Coolify (sudo).
+- T015: spec (SC-004) wymaga 5 minut przerwy, próba trwała 82 s.
 - Niepotwierdzone: czy reguła zapory na PC przetrwa restart.
+- W projekcie Coolify `webhook-test` zostały dwie nieużywane aplikacje `coolify-examples`.
 
 ## Next step
 
-Włączyć tunel i utworzyć repo testowe dla webhooka (T014).
+Operator decyduje o T015 (powtórka albo akceptacja krótszej próby), potem merge PR #8.

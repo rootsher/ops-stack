@@ -71,9 +71,9 @@ Decided in chat (2026-06-15); implementation progress is tracked in the issues b
 
 ## Current status
 
-Issue #1 is done (`terraform/`). Issue #2 (`coolify/`) runs and is verified
-locally; the deploy to a VPS and the public webhook still need a test VPS and a domain in
-Cloudflare. Five GitHub issues capture the minimal path to get one app
+Issue #1 is done (`terraform/`). Issue #2 (`coolify/`) works end to end: a push
+to `rootsher/app-demo` deploys to the `demo` VPS at `demo-app.example.com` through the
+`hooks.example.com` tunnel. Five GitHub issues capture the minimal path to get one app
 running end-to-end (provisioned, deployable, observed, backed up), in dependency order:
 
 1. [#1](https://github.com/rootsher/ops-stack/issues/1) - Terraform: VPS + firewall on Hetzner
