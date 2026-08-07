@@ -50,7 +50,7 @@ Oznaczenia: `[P]` = można równolegle (inne pliki, brak zależności), `[USn]` 
 **Cel**: aplikacja działa bez Coolify i tunelu; nowe deploye czekają.
 **Test niezależny**: quickstart.md sekcja 3, krok 6 oraz sekcja 4, krok 6.
 
-- [ ] T015 [US4] **(operator, VPS)** Zatrzymać Coolify i przez 5 minut odpytywać aplikację (quickstart.md sekcja 3, krok 6)
+- [X] T015 [US4] **(operator, VPS)** Zatrzymać Coolify i przez 5 minut odpytywać aplikację (quickstart.md sekcja 3, krok 6). Próba trwała 82 s zamiast 5 minut; operator uznał ją za wystarczającą (2026-08-03)
 - [X] T016 [US4] **(operator, domena)** Zatrzymać tunel, zrobić push, przywrócić tunel i ponowić webhook (quickstart.md sekcja 4, krok 6)
 
 ## Phase 7: Polish

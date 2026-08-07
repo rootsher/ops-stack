@@ -2,7 +2,7 @@
 
 ## What was done
 
-- PR otwarty: <https://github.com/rootsher/ops-stack/pull/8> (`Refs #2`, issue zostaje otwarte).
+- PR otwarty: <https://github.com/rootsher/ops-stack/pull/8> (`Closes #2`).
 - `coolify/` gotowe i uruchomione na maszynie `ops-stack`. Zadania T001-T012, T017, T018 zrobione.
 - Na żywo sprawdzone: start, trwałość danych po `down`/`up`, porty tylko na `127.0.0.1`,
   odrzucanie webhooków bez podpisu i z błędnym podpisem, przyjęcie poprawnego.
@@ -14,7 +14,6 @@
 - Przez tunel tylko ścieżka webhooka; panel wyłącznie lokalnie.
 - Kontenerom zablokowano `10.77.0.1` regułą w strefie firewalld `docker`, bo omijały strefę
   `remote` i dosięgały sshd.
-- `Refs #2` zamiast `Closes #2`, dopóki nie przejdzie test z domeną.
 
 ## Gate state
 
@@ -38,10 +37,11 @@
 
 ## What did not work or is blocked
 
-- T015: spec (SC-004) wymaga 5 minut przerwy, próba trwała 82 s.
+- T015: próba trwała 82 s zamiast 5 minut z SC-004; operator uznał ją za zaliczoną.
+- Na VPS `demo` loguje się tylko Coolify; klucz operatora do dodania w issue #3.
 - Niepotwierdzone: czy reguła zapory na PC przetrwa restart.
 - W projekcie Coolify `webhook-test` zostały dwie nieużywane aplikacje `coolify-examples`.
 
 ## Next step
 
-Operator decyduje o T015 (powtórka albo akceptacja krótszej próby), potem merge PR #8.
+Operator scala PR #8 (zamyka issue #2). Potem issue #3.
