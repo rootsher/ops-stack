@@ -8,6 +8,14 @@
 
 **Input**: Issue #3 - "Ansible: wspólny template agentów na VPS apki". Każda apka ma mieć VPS z tym samym zestawem agentów (Coolify remote agent, Grafana Alloy, agent backupowy) niezależnie od stacku apki, żeby baseline telemetrii, deploymentu i backupu był spójny i nie wymagał ręcznej konfiguracji dla każdej nowej apki.
 
+## Clarifications
+
+### Session 2026-08-03
+
+- Q: Co znaczy "agent backupowy wystartowany" bez docelowej konfiguracji? -> A: Backup robimy na końcu: cały agent backupowy przechodzi do issue #4. Program archiwizujący musi być dostępny przy bazie, w jej kontenerze, więc sama instalacja na VPS nic by nie dała.
+- Q: Ile z Grafany robimy w #3? -> A: Całość razem z #5: wysyłka logów i metryk z etykietą `app` oraz jeden dashboard z wyborem apki. PR zamyka #3 i #5.
+- Q: Jak przygotować serwer do testu "świeży VPS"? -> A: Odtworzyć `demo` przez Terraform z kluczem Coolify i kluczem operatora.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Świeży VPS staje się gotowym celem wdrożeń (Priority: P1)
@@ -30,22 +38,25 @@ sprawdzić w Coolify, że serwer jest widoczny i osiągalny.
 
 ---
 
-### User Story 2 - Agenci telemetrii i backupu na każdym VPS (Priority: P1)
+### User Story 2 - Logi i metryki każdej apki w Grafanie (Priority: P1)
 
-Jako operator chcę, żeby to samo polecenie zainstalowało i uruchomiło agenta telemetrii i agenta
-backupowego, żeby issue #4 i #5 dokładały już tylko docelową konfigurację.
+Jako operator chcę, żeby to samo polecenie uruchomiło agenta telemetrii, a logi i metryki VPS-a i
+apki trafiały do Grafana Cloud, gdzie na jednym dashboardzie wybieram apkę z listy.
 
-**Why this priority**: To druga połowa wspólnego baseline'u i warunek rozpoczęcia #4 i #5.
+**Why this priority**: To druga połowa wspólnego baseline'u; bez niej nie widać, co dzieje się na
+serwerach.
 
-**Independent Test**: Po wykonaniu polecenia sprawdzić na VPS stan obu agentów, także po
-restarcie serwera.
+**Independent Test**: Po wykonaniu polecenia otworzyć dashboard, wybrać apkę i zobaczyć jej świeże
+logi i metryki; powtórzyć po restarcie VPS i przy wyłączonym Coolify.
 
 **Acceptance Scenarios**:
 
-1. **Given** VPS po wykonaniu polecenia, **When** operator sprawdza stan agentów, **Then** oba są
-   zainstalowane w przypiętej wersji i uruchomione.
-2. **Given** VPS po wykonaniu polecenia, **When** serwer zostaje zrestartowany, **Then** agenci
-   wstają sami, bez udziału `ops-stack`.
+1. **Given** VPS po wykonaniu polecenia, **When** operator wybiera apkę na dashboardzie, **Then**
+   widzi jej logi i metryki serwera, oznaczone nazwą apki.
+2. **Given** VPS po wykonaniu polecenia, **When** serwer zostaje zrestartowany, **Then** agent
+   wstaje sam i wznawia wysyłkę bez udziału `ops-stack`.
+3. **Given** działający dashboard, **When** baseline dostaje kolejna apka, **Then** pojawia się ona
+   na liście wyboru bez żadnej zmiany w Grafanie.
 
 ---
 
@@ -75,8 +86,8 @@ nie zgłasza zmian, a apka cały czas odpowiada.
 - Przerwany przebieg: ponowne uruchomienie doprowadza serwer do pełnego stanu.
 - VPS odtworzony pod tym samym adresem IP (nowy klucz hosta): instrukcja opisuje, jak świadomie
   zaufać nowemu kluczowi; weryfikacja klucza hosta nie jest wyłączana.
-- Brak docelowej konfiguracji telemetrii i backupu (do czasu #4 i #5): agenci nie wysyłają
-  danych i nie zapełniają logów błędami.
+- Brak danych dostępowych do Grafana Cloud: czytelny błąd, zanim cokolwiek się zmieni na serwerze.
+- Grafana Cloud chwilowo niedostępna: apka działa dalej, a agent sam wznawia wysyłkę.
 
 ## Requirements *(mandatory)*
 
@@ -87,28 +98,35 @@ nie zgłasza zmian, a apka cały czas odpowiada.
 - **FR-002**: System MUST instalować i uruchamiać środowisko kontenerowe wymagane przez Coolify.
 - **FR-003**: System MUST rejestrować VPS jako serwer zdalny w lokalnym Coolify bez ręcznych kroków
   w panelu i bez tworzenia duplikatów.
-- **FR-004**: System MUST instalować i uruchamiać agenta telemetrii (Grafana Alloy) oraz agenta
-  backupowego, bez docelowej konfiguracji wysyłki i backupu.
-- **FR-005**: Agenci MUST uruchamiać się sami po restarcie VPS i działać przy wyłączonym `ops-stack`.
+- **FR-004**: System MUST instalować i uruchamiać agenta telemetrii (Grafana Alloy), który wysyła
+  do Grafana Cloud metryki serwera i kontenerów oraz logi systemu i kontenerów, każde z etykietą
+  `app` równą nazwie apki.
+- **FR-005**: Agent telemetrii i środowisko kontenerowe MUST uruchamiać się same po restarcie VPS i działać przy wyłączonym `ops-stack`.
 - **FR-006**: Powtórne uruchomienie bez zmian w repo MUST NOT niczego zmieniać ani przerywać
   działania wdrożonych apek.
-- **FR-007**: Zestaw agentów i ich wersje MUST być takie same dla każdej apki, niezależnie od jej
+- **FR-007**: Zestaw agentów i ich wersje MUST być taki sam dla każdej apki, niezależnie od jej
   stacku; wersje MUST być przypięte w repozytorium.
-- **FR-008**: Nazwa apki MUST być zapisana na VPS w miejscu, z którego #4 i #5 użyją jej jako
-  etykiety telemetrii i nazwy zestawu backupów.
-- **FR-009**: Sekrety (token Coolify, klucze SSH) MUST NOT trafiać do repozytorium ani do wyjścia
+- **FR-008**: W Grafana Cloud MUST istnieć jeden dashboard, trzymany w repozytorium, z wyborem apki;
+  nowa apka MUST pojawiać się w nim bez zmian w Grafanie.
+- **FR-009**: Sekrety (token Coolify, token Grafana Cloud, klucze SSH) MUST NOT trafiać do repozytorium ani do wyjścia
   polecenia.
 - **FR-010**: Żaden agent MUST NOT otwierać portu dostępnego spoza VPS.
 - **FR-011**: Operator MUST mieć do VPS dostęp własnym kluczem, odrębnym od klucza Coolify;
   logowanie hasłem MUST być wyłączone.
-- **FR-012**: Poza zakresem: etykiety i dashboardy (#5), konfiguracja PITR/LTR (#4), tworzenie VPS
-  i zapory (#1), tworzenie aplikacji w Coolify (#9).
+- **FR-012**: Token używany na VPS MUST pozwalać wyłącznie na wysyłanie telemetrii, nie na jej odczyt
+  ani zmianę konfiguracji Grafany.
+- **FR-013**: Zbierane dane MUST mieścić się w darmowym limicie Grafana Cloud (10 tys. aktywnych
+  serii, 50 GB logów miesięcznie na wszystkie apki).
+- **FR-014**: Poza zakresem: cały agent backupowy (#4), alerty per apka, tworzenie aplikacji w
+  Coolify (#9), zmiany zapory.
 
 ### Key Entities
 
 - **VPS apki**: serwer z provisioningu; nazwa apki, adres.
 - **Baseline**: wspólny zestaw agentów z przypiętymi wersjami.
 - **Wpis serwera w Coolify**: nazwa, adres, klucz dostępu, stan osiągalności.
+- **Telemetria**: logi i metryki z etykietą `app`.
+- **Dashboard**: jeden na wszystkie apki, z listą wyboru apki.
 
 ## Success Criteria *(mandatory)*
 
@@ -118,8 +136,10 @@ nie zgłasza zmian, a apka cały czas odpowiada.
   jednym poleceniu i bez ręcznych kroków na serwerze.
 - **SC-002**: Drugi przebieg bez zmian w repo zgłasza 0 zmian.
 - **SC-003**: Działająca apka odpowiada na 100% żądań podczas powtórnego przebiegu.
-- **SC-004**: Po restarcie VPS 100% agentów działa w ciągu 2 minut, bez udziału `ops-stack`.
+- **SC-004**: Po restarcie VPS telemetria znów dociera w ciągu 2 minut, bez udziału `ops-stack`.
 - **SC-005**: Liczba nowych portów dostępnych z internetu wynosi 0.
+- **SC-006**: Nowe logi i metryki są widoczne na dashboardzie w ciągu 2 minut od powstania.
+- **SC-007**: Jeden VPS wysyła mniej niż 1000 aktywnych serii metryk.
 
 ## Assumptions
 
@@ -129,3 +149,7 @@ nie zgłasza zmian, a apka cały czas odpowiada.
 - Polecenie uruchamia operator z maszyny `ops-stack`; nie jest potrzebne do działania apek.
 - Klucz publiczny Coolify trafia na serwer przy jego tworzeniu (issue #2).
 - Token API lokalnego Coolify tworzy operator w panelu jednorazowo.
+- Telemetria trafia do istniejącego stacku Grafana Cloud operatora, z osobnym tokenem dla VPS-ów;
+  darmowy limit jest wspólny z monitoringiem PC.
+- Odtworzenie `demo` usuwa wdrożoną aplikację testową i może zmienić adres IP; operator poprawia
+  wtedy rekord DNS, a aplikację wdraża ponownie.

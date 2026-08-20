@@ -32,4 +32,4 @@
 ## Notes
 
 - Ansible, Coolify i Grafana Alloy są nazwane, bo narzuca je issue i `NOTES.md`.
-- Wybór agenta backupowego i znaczenie "uruchomiony" rozstrzyga `/speckit-clarify`.
+- Backup przeniesiony do #4, a telemetria z #5 włączona tutaj (patrz Clarifications w spec).
