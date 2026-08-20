@@ -1,0 +1,7 @@
+feature: 3-ansible-agent-baseline
+category: infrastructure
+mode: manual
+stage: specified
+approvals:
+  plan: pending
+issue: 3
