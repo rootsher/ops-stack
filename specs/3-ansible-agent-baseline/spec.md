@@ -99,8 +99,8 @@ nie zgłasza zmian, a apka cały czas odpowiada.
 - **FR-003**: System MUST rejestrować VPS jako serwer zdalny w lokalnym Coolify bez ręcznych kroków
   w panelu i bez tworzenia duplikatów.
 - **FR-004**: System MUST instalować i uruchamiać agenta telemetrii (Grafana Alloy), który wysyła
-  do Grafana Cloud metryki serwera i kontenerów oraz logi systemu i kontenerów, każde z etykietą
-  `app` równą nazwie apki.
+  do Grafana Cloud metryki serwera oraz logi systemu i kontenerów, każde z etykietą `app` równą
+  nazwie apki. Osobne metryki kontenerów są poza zakresem: na VPS działa jedna apka.
 - **FR-005**: Agent telemetrii i środowisko kontenerowe MUST uruchamiać się same po restarcie VPS i działać przy wyłączonym `ops-stack`.
 - **FR-006**: Powtórne uruchomienie bez zmian w repo MUST NOT niczego zmieniać ani przerywać
   działania wdrożonych apek.
