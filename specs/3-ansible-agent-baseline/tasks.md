@@ -38,7 +38,7 @@
 
 **Independent Test**: quickstart.md, sekcja 5
 
-- [ ] T009 [US3] Napisać `ansible/tests/offline.sh`: lint, składnia, inwentarz, konfiguracja Alloy, etykiety dashboardu, sekrety poza Gitem
+- [X] T009 [US3] Napisać `ansible/tests/offline.sh`: lint, składnia, inwentarz, konfiguracja Alloy, etykiety dashboardu, sekrety poza Gitem
 
 ## Phase 6: Polish
 
