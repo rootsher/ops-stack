@@ -13,7 +13,7 @@
 ## Phase 1: Setup
 
 - [X] T001 Utworzyć projekt Ansible: `ansible/pyproject.toml`, `ansible/uv.lock`, `ansible/ansible.cfg`, `ansible/.gitignore`
-- [ ] T002 [P] Dodać klucz SSH operatora do nowych serwerów w `terraform/main.tf`, `terraform/variables.tf`, `terraform/terraform.tfvars.example`
+- [X] T002 [P] Dodać klucz SSH operatora do nowych serwerów w `terraform/main.tf`, `terraform/variables.tf`, `terraform/terraform.tfvars.example`
 
 ## Phase 2: Foundational
 

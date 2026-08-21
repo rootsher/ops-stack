@@ -15,3 +15,6 @@ apps = {
 
 # Coolify panel: Keys & Tokens > Private Keys > coolify-app-servers > Public key
 coolify_ssh_public_key = "ssh-ed25519 AAAA... coolify"
+
+# Public half of ~/.ssh/id_ed25519_vps (used by Ansible)
+operator_ssh_public_key = "ssh-ed25519 AAAA... operator"
