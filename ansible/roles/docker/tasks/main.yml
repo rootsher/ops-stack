@@ -1,0 +1,118 @@
+---
+- name: SSH | allow key login only
+  # Only a validated, fully parsed config may be reloaded; a bad drop-in is removed again.
+  block:
+    - name: SSH | privilege separation directory exists for sshd -t
+      ansible.builtin.file:
+        path: /run/sshd
+        state: directory
+        mode: "0755"
+
+    - name: SSH | drop-in
+      ansible.builtin.copy:
+        dest: /etc/ssh/sshd_config.d/00-baseline.conf
+        owner: root
+        group: root
+        mode: "0644"
+        content: |
+          PasswordAuthentication no
+          KbdInteractiveAuthentication no
+          PermitRootLogin prohibit-password
+      notify: Reload ssh
+
+    - name: SSH | complete config is valid
+      ansible.builtin.command: /usr/sbin/sshd -t
+      changed_when: false
+  rescue:
+    - name: SSH | remove the rejected drop-in
+      ansible.builtin.file:
+        path: /etc/ssh/sshd_config.d/00-baseline.conf
+        state: absent
+
+    - name: SSH | stop the play
+      ansible.builtin.fail:
+        msg: sshd rejected the baseline drop-in; it was removed and ssh was not reloaded
+
+- name: SSH | apply now
+  ansible.builtin.meta: flush_handlers
+
+- name: Journald | drop-in directory exists
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
+    mode: "0755"
+
+- name: Journald | persistent storage with a size limit
+  ansible.builtin.copy:
+    dest: /etc/systemd/journald.conf.d/baseline.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Journal]
+      Storage=persistent
+      SystemMaxUse={{ journald_max_use }}
+  notify: Restart journald
+
+- name: Journald | restart before Docker starts
+  ansible.builtin.meta: flush_handlers
+
+- name: Apt | packages needed by Coolify and the Docker repo
+  ansible.builtin.apt:
+    name: [ca-certificates, curl, git, jq, python3-debian]
+    update_cache: true
+    cache_valid_time: 3600
+    lock_timeout: 300
+
+- name: Apt | Docker repository
+  ansible.builtin.deb822_repository:
+    name: docker
+    types: deb
+    uris: https://download.docker.com/linux/ubuntu
+    suites: "{{ ansible_facts['distribution_release'] }}"
+    components: stable
+    signed_by: https://download.docker.com/linux/ubuntu/gpg
+  register: docker_repo
+
+- name: Apt | refresh the cache for a new or changed repository
+  ansible.builtin.apt:
+    update_cache: true
+    lock_timeout: 300
+  when: docker_repo is changed  # noqa: no-handler
+
+- name: Docker | config directory exists
+  ansible.builtin.file:
+    path: /etc/docker
+    state: directory
+    mode: "0755"
+
+- name: Docker | daemon.json, written before the first start
+  ansible.builtin.copy:
+    dest: /etc/docker/daemon.json
+    owner: root
+    group: root
+    mode: "0644"
+    content: "{{ {'log-driver': 'journald', 'live-restore': true} | to_nice_json }}\n"
+  notify: Restart docker
+
+- name: Docker | pinned packages
+  ansible.builtin.apt:
+    name:
+      - "docker-ce={{ docker_ce_version }}"
+      - "docker-ce-cli={{ docker_ce_cli_version }}"
+      - "containerd.io={{ containerd_version }}"
+      - "docker-buildx-plugin={{ docker_buildx_version }}"
+      - "docker-compose-plugin={{ docker_compose_version }}"
+    allow_downgrade: true
+    lock_timeout: 300
+  register: docker_packages
+
+# A fresh install already started with daemon.json; restart only when the config changed alone.
+- name: Docker | apply daemon.json
+  ansible.builtin.meta: flush_handlers
+
+- name: Docker | enabled and running
+  ansible.builtin.systemd_service:
+    name: docker
+    enabled: true
+    state: started

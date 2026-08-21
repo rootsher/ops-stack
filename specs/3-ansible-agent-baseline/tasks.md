@@ -24,7 +24,7 @@
 
 **Independent Test**: quickstart.md, sekcja 3
 
-- [ ] T005 [P] [US1] Napisać rolę `ansible/roles/docker/`: logowanie tylko kluczem, limit dziennika, przypięty Docker, `daemon.json`, pakiety wymagane przez Coolify
+- [X] T005 [P] [US1] Napisać rolę `ansible/roles/docker/`: logowanie tylko kluczem, limit dziennika, przypięty Docker, `daemon.json`, pakiety wymagane przez Coolify
 - [ ] T006 [P] [US1] Napisać rolę `ansible/roles/coolify_server/` według tabeli stanów "Serwer w Coolify" z data-model.md
 
 ## Phase 4: User Story 2 - Logi i metryki w Grafanie (P1)
