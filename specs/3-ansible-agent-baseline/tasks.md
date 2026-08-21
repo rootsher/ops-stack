@@ -17,7 +17,7 @@
 
 ## Phase 2: Foundational
 
-- [ ] T003 Napisać inwentarz z `terraform output` w `ansible/inventory.sh` (Apka.nazwa i Apka.ansible_host z data-model.md)
+- [X] T003 Napisać inwentarz z `terraform output` w `ansible/inventory.sh` (Apka.nazwa i Apka.ansible_host z data-model.md)
 - [ ] T004 Napisać `ansible/baseline.yml` ze sprawdzeniem wstępnym, `ansible/group_vars/all.yml` i `ansible/secrets.example.yml` (Sekrety.coolify_api_token i Sekrety.grafana_cloud_token z data-model.md)
 
 ## Phase 3: User Story 1 - Świeży VPS staje się celem wdrożeń (P1)
