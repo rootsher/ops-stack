@@ -1,0 +1,36 @@
+---
+# One Coolify API call. Input: coolify_server_call {method, path, body, expect, write}.
+# Output: coolify_server_resp {status, json}. no_log keeps the token out of every output;
+# the assert below reports status and API message instead.
+- name: "Coolify API | call {{ coolify_server_call.path }}"
+  ansible.builtin.uri:
+    url: "{{ coolify_api_url }}{{ coolify_server_call.path }}"
+    method: "{{ coolify_server_call.method | default('GET') }}"
+    headers:
+      Authorization: "Bearer {{ coolify_api_token }}"
+    body_format: json
+    body: "{{ coolify_server_call.body | default(omit) }}"
+    return_content: true
+  delegate_to: localhost
+  become: false
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  register: coolify_server_raw
+  changed_when: coolify_server_call.write | default(false)
+  failed_when: false
+  no_log: true
+
+- name: "Coolify API | answered as expected for {{ coolify_server_call.path }}"
+  ansible.builtin.assert:
+    that: coolify_server_raw.status in (coolify_server_call.expect | default([200]))
+    quiet: true
+    fail_msg: >-
+      Coolify API {{ coolify_server_call.method | default('GET') }} {{ coolify_server_call.path }} returned
+      {{ coolify_server_raw.status }}: {{ (coolify_server_raw.json | default({})).message | default('no message') }}
+      {{ (coolify_server_raw.json | default({})).errors | default('') }}
+
+- name: Coolify API | keep the answer
+  ansible.builtin.set_fact:
+    coolify_server_resp:
+      status: "{{ coolify_server_raw.status }}"
+      json: "{{ coolify_server_raw.json | default({}) }}"

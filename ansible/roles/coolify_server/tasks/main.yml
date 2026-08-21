@@ -1,0 +1,215 @@
+---
+- name: Coolify server | read the VPS SSH host key
+  ansible.builtin.slurp:
+    src: "{{ coolify_server_ssh_host_key_path }}"
+  register: coolify_server_host_key_file
+
+- name: Coolify server | host key line and fingerprint
+  ansible.builtin.set_fact:
+    coolify_server_host_key: "{{ (coolify_server_host_key_file.content | b64decode).split()[0:2] | join(' ') }}"
+
+# Coolify reports fingerprints as "SHA256:<base64> (<key type>)", like ssh-keygen -lf.
+- name: Coolify server | fingerprint of the host key
+  ansible.builtin.command: ssh-keygen -lf /dev/stdin
+  args:
+    stdin: "{{ coolify_server_host_key }}"
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  register: coolify_server_fingerprint_out
+
+- name: Coolify server | expected fingerprint
+  ansible.builtin.set_fact:
+    coolify_server_fingerprint: "{{ coolify_server_fingerprint_out.stdout.split()[1] }} ({{ coolify_server_host_key.split()[0] }})"
+
+- name: Coolify server | list servers
+  ansible.builtin.include_tasks: api.yml
+  vars:
+    coolify_server_call:
+      path: /servers
+
+- name: Coolify server | find this app's entry
+  ansible.builtin.set_fact:
+    coolify_server_matches: "{{ coolify_server_resp.json | selectattr('name', 'equalto', app_name) | list }}"
+    coolify_server_same_ip: >-
+      {{ coolify_server_resp.json | selectattr('ip', 'equalto', ansible_host)
+      | rejectattr('name', 'equalto', app_name) | map(attribute='name') | list }}
+
+- name: Coolify server | never manage the localhost entry
+  ansible.builtin.assert:
+    that:
+      - app_name != 'localhost'
+      - coolify_server_matches | map(attribute='ip') | select('equalto', 'host.docker.internal') | list | length == 0
+    quiet: true
+    fail_msg: Refusing to manage the Coolify localhost entry
+
+- name: Coolify server | one entry per name
+  ansible.builtin.assert:
+    that: coolify_server_matches | length <= 1
+    quiet: true
+    fail_msg: "{{ coolify_server_matches | length }} Coolify servers are named {{ app_name }}: remove the duplicates in the panel"
+
+- name: Coolify server | address not used by another entry
+  ansible.builtin.assert:
+    that: coolify_server_same_ip | length == 0
+    quiet: true
+    fail_msg: >-
+      Coolify server {{ coolify_server_same_ip | join(', ') }} already uses {{ ansible_host }};
+      not creating {{ app_name }} next to it. Rename or delete that entry in the panel
+
+- name: Coolify server | create the entry
+  ansible.builtin.include_tasks: api.yml
+  vars:
+    coolify_server_call:
+      method: POST
+      path: /servers
+      write: true
+      expect: [201]
+      body:
+        name: "{{ app_name }}"
+        description: Managed by ops-stack Ansible
+        ip: "{{ ansible_host }}"
+        port: "{{ coolify_server_ssh_port }}"
+        user: "{{ coolify_server_ssh_user }}"
+        private_key_uuid: "{{ coolify_private_key_uuid }}"
+        server_role: both
+        proxy_type: traefik
+        ssh_host_key: "{{ coolify_server_host_key }}"
+  when: coolify_server_matches | length == 0
+
+- name: Coolify server | remember the new entry
+  ansible.builtin.set_fact:
+    coolify_server_uuid: "{{ coolify_server_resp.json.uuid }}"
+    coolify_server_dirty: true
+  when: coolify_server_matches | length == 0
+
+- name: Coolify server | existing entry
+  ansible.builtin.set_fact:
+    coolify_server_uuid: "{{ coolify_server_matches[0].uuid }}"
+    coolify_server_patch: >-
+      {{ {} | combine(
+        {'ip': ansible_host} if coolify_server_matches[0].ip != ansible_host else {},
+        {'port': coolify_server_ssh_port | int} if coolify_server_matches[0].port | int != coolify_server_ssh_port | int else {},
+        {'user': coolify_server_ssh_user} if coolify_server_matches[0].user != coolify_server_ssh_user else {}) }}
+    coolify_server_host_key_ok: "{{ coolify_server_matches[0].settings.ssh_host_key_fingerprints == [coolify_server_fingerprint] }}"
+    coolify_server_ready: "{{ coolify_server_matches[0].settings.is_reachable and coolify_server_matches[0].settings.is_usable }}"
+  when: coolify_server_matches | length == 1
+
+- name: Coolify server | fix address, port or user
+  ansible.builtin.include_tasks: api.yml
+  vars:
+    coolify_server_call:
+      method: PATCH
+      path: "/servers/{{ coolify_server_uuid }}"
+      write: true
+      expect: [201]
+      body: "{{ coolify_server_patch }}"
+  when: coolify_server_matches | length == 1 and coolify_server_patch | length > 0
+
+- name: Coolify server | trust the current host key
+  ansible.builtin.include_tasks: api.yml
+  vars:
+    coolify_server_call:
+      method: POST
+      path: "/servers/{{ coolify_server_uuid }}/host-key/reset"
+      write: true
+      body:
+        ssh_host_key: "{{ coolify_server_host_key }}"
+  when: coolify_server_matches | length == 1 and not coolify_server_host_key_ok | bool
+
+- name: Coolify server | needs validation
+  ansible.builtin.set_fact:
+    coolify_server_validate: >-
+      {{ coolify_server_dirty | default(false)
+      or coolify_server_patch | default({}) | length > 0
+      or not coolify_server_host_key_ok | default(true) | bool
+      or not coolify_server_ready | default(true) | bool }}
+
+- name: Coolify server | validate, install and start the proxy
+  when: coolify_server_validate | bool
+  block:
+    - name: Coolify server | state before validation
+      ansible.builtin.include_tasks: api.yml
+      vars:
+        coolify_server_call:
+          path: "/servers/{{ coolify_server_uuid }}"
+
+    - name: Coolify server | remember the update time
+      ansible.builtin.set_fact:
+        coolify_server_updated_before: "{{ coolify_server_resp.json.updated_at | default('') }}"
+
+    - name: Coolify server | start validation
+      ansible.builtin.include_tasks: api.yml
+      vars:
+        coolify_server_call:
+          method: POST
+          path: "/servers/{{ coolify_server_uuid }}/validate"
+          write: true
+          expect: [201]
+          body:
+            install: true
+
+    # The job sets is_validating and so changes updated_at; until then the flags may be stale.
+    # Finished (updated_at changed, not validating) with unreachable/unusable means the job failed: stop waiting.
+    - name: Coolify server | wait until the server is reachable and usable
+      ansible.builtin.uri:
+        url: "{{ coolify_api_url }}/servers/{{ coolify_server_uuid }}"
+        headers:
+          Authorization: "Bearer {{ coolify_api_token }}"
+        return_content: true
+      delegate_to: localhost
+      become: false
+      vars:
+        ansible_python_interpreter: "{{ ansible_playbook_python }}"
+      register: coolify_server_poll
+      until: >-
+        coolify_server_poll.status == 200
+        and not (coolify_server_poll.json.is_validating | default(false) | bool)
+        and (coolify_server_poll.json.updated_at | default('') != coolify_server_updated_before
+        or (coolify_server_poll.attempts >= coolify_server_validation_grace_attempts | int
+        and coolify_server_poll.json.settings.is_reachable | default(false) | bool
+        and coolify_server_poll.json.settings.is_usable | default(false) | bool))
+      retries: "{{ coolify_server_validation_retries }}"
+      delay: "{{ coolify_server_validation_delay }}"
+      changed_when: false
+      failed_when: false
+      no_log: true
+
+    - name: Coolify server | server is reachable and usable
+      ansible.builtin.assert:
+        that:
+          - coolify_server_poll.status == 200
+          - coolify_server_poll.json.settings.is_reachable | bool
+          - coolify_server_poll.json.settings.is_usable | bool
+          - not (coolify_server_poll.json.is_validating | default(false) | bool)
+        quiet: true
+        fail_msg: >-
+          Coolify did not validate {{ app_name }} ({{ ansible_host }})
+          (HTTP {{ coolify_server_poll.status }}, validating: {{ (coolify_server_poll.json | default({})).is_validating | default('?') }}).
+          Validation logs: {{ (coolify_server_poll.json | default({})).validation_logs | default('none') }}
+
+    - name: Coolify server | wait until the proxy runs
+      ansible.builtin.uri:
+        url: "{{ coolify_api_url }}/servers/{{ coolify_server_uuid }}/proxy"
+        headers:
+          Authorization: "Bearer {{ coolify_api_token }}"
+        return_content: true
+      delegate_to: localhost
+      become: false
+      vars:
+        ansible_python_interpreter: "{{ ansible_playbook_python }}"
+      register: coolify_server_proxy
+      until: coolify_server_proxy.status == 200 and coolify_server_proxy.json.status | default('') == 'running'
+      retries: "{{ coolify_server_proxy_retries }}"
+      delay: "{{ coolify_server_validation_delay }}"
+      changed_when: false
+      failed_when: false
+      no_log: true
+
+    - name: Coolify server | proxy is running
+      ansible.builtin.assert:
+        that: coolify_server_proxy.status == 200 and coolify_server_proxy.json.status | default('') == 'running'
+        quiet: true
+        fail_msg: >-
+          Proxy of {{ app_name }} is not running (HTTP {{ coolify_server_proxy.status }},
+          status: {{ (coolify_server_proxy.json | default({})).status | default('unknown') }})

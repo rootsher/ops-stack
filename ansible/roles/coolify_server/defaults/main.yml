@@ -1,0 +1,11 @@
+---
+coolify_server_ssh_host_key_path: /etc/ssh/ssh_host_ed25519_key.pub
+coolify_server_ssh_port: 22
+coolify_server_ssh_user: root
+
+# Validation polling: retries * delay seconds. The grace attempts cover a job that is
+# slow to start, so stale reachable/usable flags are not trusted before then.
+coolify_server_validation_retries: 72
+coolify_server_validation_delay: 5
+coolify_server_validation_grace_attempts: 6
+coolify_server_proxy_retries: 24
