@@ -14,8 +14,8 @@ jest w całości w #4.
 
 ```bash
 cd ansible
-uv run ansible-playbook baseline.yml -l demo   # jedna apka
-uv run ansible-playbook baseline.yml           # wszystkie
+uv run ansible-playbook baseline.yml -J -l demo   # jedna apka
+uv run ansible-playbook baseline.yml -J           # wszystkie
 ```
 
 ## Technical Context

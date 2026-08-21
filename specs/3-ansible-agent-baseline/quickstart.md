@@ -26,7 +26,7 @@ Polecenia bez innej wskazówki uruchamia się w `ansible/`.
    zastępować tylko serwer `demo` i dodawać klucz operatora.
 2. Gdy adres się zmienił, poprawić rekord A `demo-app` w Cloudflare. Gdy adres jest ten sam, wykonać
    `ssh-keygen -R <ip>`.
-3. `time uv run ansible-playbook baseline.yml -l demo`: bez błędów, poniżej 15 minut.
+3. `time uv run ansible-playbook baseline.yml -J -l demo`: bez błędów, poniżej 15 minut.
 4. W Coolify jest jeden serwer `demo`, osiągalny, z działającym proxy.
 5. Wdrożyć `app-demo`; `https://demo-app.example.com` odpowiada 200.
 6. Na VPS `ss -ltn`: Alloy słucha tylko na `127.0.0.1`. Z zewnątrz nie ma nowych portów.
