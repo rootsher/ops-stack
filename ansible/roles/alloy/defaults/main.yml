@@ -1,0 +1,6 @@
+---
+# 12345 is Alloy's own default; only the role's tests use another port.
+alloy_http_port: 12345
+alloy_scrape_interval: 60s
+alloy_delivery_retries: 36
+alloy_delivery_delay: 5

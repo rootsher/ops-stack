@@ -31,7 +31,7 @@
 
 **Independent Test**: quickstart.md, sekcja 4
 
-- [ ] T007 [P] [US2] Napisać rolę `ansible/roles/alloy/` zgodną z contracts/telemetry-labels.md, z dowodem przyjęcia danych
+- [X] T007 [P] [US2] Napisać rolę `ansible/roles/alloy/` zgodną z contracts/telemetry-labels.md, z dowodem przyjęcia danych
 - [X] T008 [P] [US2] Przygotować `grafana/app-dashboard.json` ze zmienną `$app`
 
 ## Phase 5: User Story 3 - Powtórne uruchomienie (P1)
