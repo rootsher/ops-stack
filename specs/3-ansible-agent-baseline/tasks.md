@@ -42,7 +42,7 @@
 
 ## Phase 6: Polish
 
-- [ ] T010 [P] Napisać `ansible/NOTES.md`, zaktualizować `terraform/NOTES.md` i `NOTES.md` (status, podział #3/#4/#5)
+- [X] T010 [P] Napisać `ansible/NOTES.md`, zaktualizować `terraform/NOTES.md` i `NOTES.md` (status, podział #3/#4/#5)
 - [ ] T011 Przegląd kodu i bezpieczeństwa; poprawić znalezione błędy
 
 ## Phase 7: Weryfikacja na żywo (operator)
