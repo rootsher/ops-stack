@@ -149,11 +149,12 @@ czasu ma `Refs`.
 - **Odtworzenie `demo` usuwa z serwera wszystko**, także wolumeny aplikacji testowej. Przed tym
   krokiem trzeba potwierdzić, że nie ma tam nic do zachowania.
 - **Token Grafany jest wspólny dla wszystkich VPS-ów.** Po włamaniu na jeden można wysyłać fałszywe
-  dane pod nazwą innej apki, ale nie da się niczego odczytać. Reakcja: wymiana tokena.
+  dane pod nazwą innej apki, a także fałszywe zdarzenia bezpieczeństwa PC, i wyczerpać wspólny
+  limit. Nie da się niczego odczytać. Token jest inny niż na PC, więc można go unieważnić osobno.
 - **Logi apek trafiają do Grafana Cloud w całości.** Apka nie może wypisywać sekretów ani danych
   osobowych.
 - **Pierwsze połączenie SSH ufa kluczowi serwera bez sprawdzenia.** Każda późniejsza zmiana klucza
-  zatrzymuje playbook.
+  zatrzymuje playbook. Ten sam klucz dostaje Coolify.
 - **Aktualizacje Dockera i Alloy nie są automatyczne.** Nowa wersja wymaga zmiany w repo i
   uruchomienia playbooka.
 - **Darmowy limit Grafany jest wspólny** z monitoringiem PC i wszystkimi apkami.

@@ -7,28 +7,20 @@
     suites: stable
     components: main
     signed_by: https://apt.grafana.com/gpg.key
-  register: alloy_repo
-
-# The docker role refreshed the cache minutes ago, so cache_valid_time would skip the new repository.
-- name: Alloy | refresh the apt cache for a new or changed repository
-  ansible.builtin.apt:
-    update_cache: true
-    lock_timeout: 300
-  when: alloy_repo is changed  # noqa: no-handler
 
 - name: Alloy | package, pinned
   ansible.builtin.apt:
     name: "alloy={{ alloy_version }}"
     update_cache: true
-    cache_valid_time: 3600
+    allow_downgrade: true
     lock_timeout: 300
     dpkg_options: force-confold
 
-# The package already adds these groups; this also removes any other (never docker).
-- name: Alloy | user is only in adm and systemd-journal
+# Enough to read the journal. Removes any other group the package adds; never docker.
+- name: Alloy | user is only in systemd-journal
   ansible.builtin.user:
     name: alloy
-    groups: [adm, systemd-journal]
+    groups: [systemd-journal]
     append: false
 
 - name: Alloy | Grafana Cloud token

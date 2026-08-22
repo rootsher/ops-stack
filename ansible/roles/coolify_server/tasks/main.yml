@@ -34,6 +34,7 @@
     coolify_server_same_ip: >-
       {{ coolify_server_resp.json | selectattr('ip', 'equalto', ansible_host)
       | rejectattr('name', 'equalto', app_name) | map(attribute='name') | list }}
+  no_log: true
 
 - name: Coolify server | never manage the localhost entry
   ansible.builtin.assert:
@@ -83,6 +84,14 @@
     coolify_server_dirty: true
   when: coolify_server_matches | length == 0
 
+# A previous run may have failed after validation but before the proxy started.
+- name: Coolify server | proxy state of the existing entry
+  ansible.builtin.include_tasks: api.yml
+  vars:
+    coolify_server_call:
+      path: "/servers/{{ coolify_server_matches[0].uuid }}/proxy"
+  when: coolify_server_matches | length == 1
+
 - name: Coolify server | existing entry
   ansible.builtin.set_fact:
     coolify_server_uuid: "{{ coolify_server_matches[0].uuid }}"
@@ -92,7 +101,9 @@
         {'port': coolify_server_ssh_port | int} if coolify_server_matches[0].port | int != coolify_server_ssh_port | int else {},
         {'user': coolify_server_ssh_user} if coolify_server_matches[0].user != coolify_server_ssh_user else {}) }}
     coolify_server_host_key_ok: "{{ coolify_server_matches[0].settings.ssh_host_key_fingerprints == [coolify_server_fingerprint] }}"
-    coolify_server_ready: "{{ coolify_server_matches[0].settings.is_reachable and coolify_server_matches[0].settings.is_usable }}"
+    coolify_server_ready: >-
+      {{ coolify_server_matches[0].settings.is_reachable and coolify_server_matches[0].settings.is_usable
+      and coolify_server_resp.json.status | default('') == 'running' }}
   when: coolify_server_matches | length == 1
 
 - name: Coolify server | fix address, port or user
@@ -106,6 +117,7 @@
       body: "{{ coolify_server_patch }}"
   when: coolify_server_matches | length == 1 and coolify_server_patch | length > 0
 
+# Coolify forgets the pinned key when the address changes, so a PATCH needs this too.
 - name: Coolify server | trust the current host key
   ansible.builtin.include_tasks: api.yml
   vars:
@@ -115,7 +127,9 @@
       write: true
       body:
         ssh_host_key: "{{ coolify_server_host_key }}"
-  when: coolify_server_matches | length == 1 and not coolify_server_host_key_ok | bool
+  when:
+    - coolify_server_matches | length == 1
+    - coolify_server_patch | length > 0 or not coolify_server_host_key_ok | bool
 
 - name: Coolify server | needs validation
   ansible.builtin.set_fact:
@@ -128,16 +142,6 @@
 - name: Coolify server | validate, install and start the proxy
   when: coolify_server_validate | bool
   block:
-    - name: Coolify server | state before validation
-      ansible.builtin.include_tasks: api.yml
-      vars:
-        coolify_server_call:
-          path: "/servers/{{ coolify_server_uuid }}"
-
-    - name: Coolify server | remember the update time
-      ansible.builtin.set_fact:
-        coolify_server_updated_before: "{{ coolify_server_resp.json.updated_at | default('') }}"
-
     - name: Coolify server | start validation
       ansible.builtin.include_tasks: api.yml
       vars:
@@ -149,8 +153,6 @@
           body:
             install: true
 
-    # The job sets is_validating and so changes updated_at; until then the flags may be stale.
-    # Finished (updated_at changed, not validating) with unreachable/unusable means the job failed: stop waiting.
     - name: Coolify server | wait until the server is reachable and usable
       ansible.builtin.uri:
         url: "{{ coolify_api_url }}/servers/{{ coolify_server_uuid }}"
@@ -165,10 +167,9 @@
       until: >-
         coolify_server_poll.status == 200
         and not (coolify_server_poll.json.is_validating | default(false) | bool)
-        and (coolify_server_poll.json.updated_at | default('') != coolify_server_updated_before
-        or (coolify_server_poll.attempts >= coolify_server_validation_grace_attempts | int
+        and coolify_server_poll.attempts >= coolify_server_validation_grace_attempts | int
         and coolify_server_poll.json.settings.is_reachable | default(false) | bool
-        and coolify_server_poll.json.settings.is_usable | default(false) | bool))
+        and coolify_server_poll.json.settings.is_usable | default(false) | bool
       retries: "{{ coolify_server_validation_retries }}"
       delay: "{{ coolify_server_validation_delay }}"
       changed_when: false

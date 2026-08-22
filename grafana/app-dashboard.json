@@ -110,10 +110,10 @@
             "uid": "${metrics}"
           },
           "expr": "1 - avg(rate(node_cpu_seconds_total{app=\"$app\",job=\"node\",mode=\"idle\"}[$__rate_interval]))",
-          "legendFormat": ""
+          "legendFormat": "",
+          "interval": "1m"
         }
-      ],
-      "interval": "1m"
+      ]
     },
     {
       "id": 2,
@@ -161,10 +161,10 @@
             "uid": "${metrics}"
           },
           "expr": "1 - node_memory_MemAvailable_bytes{app=\"$app\",job=\"node\"} / node_memory_MemTotal_bytes{app=\"$app\",job=\"node\"}",
-          "legendFormat": ""
+          "legendFormat": "",
+          "interval": "1m"
         }
-      ],
-      "interval": "1m"
+      ]
     },
     {
       "id": 3,
@@ -212,10 +212,10 @@
             "uid": "${metrics}"
           },
           "expr": "1 - node_filesystem_avail_bytes{app=\"$app\",job=\"node\",mountpoint=\"/\"} / node_filesystem_size_bytes{app=\"$app\",job=\"node\",mountpoint=\"/\"}",
-          "legendFormat": ""
+          "legendFormat": "",
+          "interval": "1m"
         }
-      ],
-      "interval": "1m"
+      ]
     },
     {
       "id": 4,
@@ -248,10 +248,10 @@
             "uid": "${metrics}"
           },
           "expr": "time() - node_boot_time_seconds{app=\"$app\",job=\"node\"}",
-          "legendFormat": ""
+          "legendFormat": "",
+          "interval": "1m"
         }
-      ],
-      "interval": "1m"
+      ]
     },
     {
       "id": 5,
@@ -294,10 +294,10 @@
             "uid": "${metrics}"
           },
           "expr": "count({app=\"$app\"})",
-          "legendFormat": ""
+          "legendFormat": "",
+          "interval": "1m"
         }
-      ],
-      "interval": "1m"
+      ]
     },
     {
       "id": 6,
@@ -330,7 +330,8 @@
             "uid": "${metrics}"
           },
           "expr": "1 - avg(rate(node_cpu_seconds_total{app=\"$app\",job=\"node\",mode=\"idle\"}[$__rate_interval]))",
-          "legendFormat": "CPU"
+          "legendFormat": "CPU",
+          "interval": "1m"
         },
         {
           "refId": "B",
@@ -339,10 +340,10 @@
             "uid": "${metrics}"
           },
           "expr": "1 - node_memory_MemAvailable_bytes{app=\"$app\",job=\"node\"} / node_memory_MemTotal_bytes{app=\"$app\",job=\"node\"}",
-          "legendFormat": "Memory"
+          "legendFormat": "Memory",
+          "interval": "1m"
         }
-      ],
-      "interval": "1m"
+      ]
     },
     {
       "id": 7,
@@ -373,7 +374,8 @@
             "uid": "${metrics}"
           },
           "expr": "node_load1{app=\"$app\",job=\"node\"}",
-          "legendFormat": "1 min"
+          "legendFormat": "1 min",
+          "interval": "1m"
         },
         {
           "refId": "B",
@@ -382,7 +384,8 @@
             "uid": "${metrics}"
           },
           "expr": "node_load5{app=\"$app\",job=\"node\"}",
-          "legendFormat": "5 min"
+          "legendFormat": "5 min",
+          "interval": "1m"
         },
         {
           "refId": "C",
@@ -391,10 +394,10 @@
             "uid": "${metrics}"
           },
           "expr": "node_load15{app=\"$app\",job=\"node\"}",
-          "legendFormat": "15 min"
+          "legendFormat": "15 min",
+          "interval": "1m"
         }
-      ],
-      "interval": "1m"
+      ]
     },
     {
       "id": 8,
@@ -426,7 +429,8 @@
             "uid": "${metrics}"
           },
           "expr": "sum(rate(node_network_receive_bytes_total{app=\"$app\",job=\"node\"}[$__rate_interval]))",
-          "legendFormat": "Received"
+          "legendFormat": "Received",
+          "interval": "1m"
         },
         {
           "refId": "B",
@@ -435,10 +439,10 @@
             "uid": "${metrics}"
           },
           "expr": "sum(rate(node_network_transmit_bytes_total{app=\"$app\",job=\"node\"}[$__rate_interval]))",
-          "legendFormat": "Sent"
+          "legendFormat": "Sent",
+          "interval": "1m"
         }
-      ],
-      "interval": "1m"
+      ]
     },
     {
       "id": 9,
@@ -470,7 +474,8 @@
             "uid": "${metrics}"
           },
           "expr": "sum(rate(node_disk_read_bytes_total{app=\"$app\",job=\"node\"}[$__rate_interval]))",
-          "legendFormat": "Read"
+          "legendFormat": "Read",
+          "interval": "1m"
         },
         {
           "refId": "B",
@@ -479,10 +484,10 @@
             "uid": "${metrics}"
           },
           "expr": "sum(rate(node_disk_written_bytes_total{app=\"$app\",job=\"node\"}[$__rate_interval]))",
-          "legendFormat": "Written"
+          "legendFormat": "Written",
+          "interval": "1m"
         }
-      ],
-      "interval": "1m"
+      ]
     },
     {
       "id": 10,

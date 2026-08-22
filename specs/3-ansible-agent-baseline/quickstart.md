@@ -9,14 +9,14 @@ Polecenia bez innej wskazówki uruchamia się w `ansible/`.
 ## 2. Przygotowanie (raz)
 
 1. Klucz SSH z hasłem: `ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_vps`, potem
-   `ssh-add ~/.ssh/id_ed25519_vps`. Część publiczną wpisać w `terraform/terraform.tfvars` jako
+   `ssh-add -t 1h ~/.ssh/id_ed25519_vps`. Część publiczną wpisać w `terraform/terraform.tfvars` jako
    `operator_ssh_public_key`.
 2. Coolify (`http://coolify.localhost:8000`): włączyć API w ustawieniach i utworzyć token z prawami
-   `read`, `write`, `deploy`.
-3. Grafana Cloud: utworzyć token z prawami `metrics:write` i `logs:write`. Adresy i identyfikatory
+   `read`, `write`, `deploy` (bez `root` i `read:sensitive`).
+3. Grafana Cloud: utworzyć osobny token (nie ten z PC) z prawami `metrics:write` i `logs:write`. Adresy i identyfikatory
    Loki oraz Prometheus wpisać w `group_vars/all.yml`.
-4. `cp secrets.example.yml secrets.yml`, wpisać tokeny, potem
-   `uv run ansible-vault encrypt secrets.yml`.
+4. `uv run ansible-vault create secrets.yml` i wpisać oba tokeny (nazwy w `secrets.example.yml`).
+   Plik od razu powstaje zaszyfrowany; późniejsze zmiany przez `ansible-vault edit`.
 
 ## 3. Świeży VPS
 

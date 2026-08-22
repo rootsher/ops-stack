@@ -77,11 +77,30 @@ for secret in coolify_api_token grafana_cloud_token; do
   rc=$?
   cp "$TMP/secrets.good" "$W/secrets.yml"
   if [[ $rc -ne 0 ]] && grep -q "$secret is missing or empty" "$TMP/pre.out" \
-    && ! grep -qE 'TASK \[(docker|alloy|coolify_server) \|' "$TMP/pre.out" \
+    && ! grep -qE 'TASK \[(docker|alloy|coolify_server) :' "$TMP/pre.out" \
     && ! grep -qE 'TASK \[Preflight \| (remote|query|Coolify|find|key)' "$TMP/pre.out"; then
     pass "preflight: empty $secret fails before any other task"; else
     fail "preflight: empty $secret fails before any other task" "rc=$rc $(last "$TMP/pre.out")"; fi
 done
+
+# The dummy secrets are plain text, so a run that has every value must stop right there.
+ansible-playbook -i 'alpha,' -c local --check -e "@$TMP/extra.yml" baseline.yml >"$TMP/plain.out" 2>&1
+rc=$?
+if [[ $rc -ne 0 ]] && grep -q "secrets.yml is not encrypted" "$TMP/plain.out" \
+  && ! grep -qE 'TASK \[(docker|alloy|coolify_server) :' "$TMP/plain.out"; then
+  pass "preflight: plain-text secrets.yml is refused"; else
+  fail "preflight: plain-text secrets.yml is refused" "rc=$rc $(last "$TMP/plain.out")"; fi
+
+# With an encrypted file the same run gets past that check (and stops later: not Ubuntu 24.04).
+echo dummy >"$TMP/vault.pass"
+cp "$W/secrets.yml" "$TMP/secrets.good"
+ansible-vault encrypt --vault-password-file "$TMP/vault.pass" "$W/secrets.yml" >/dev/null 2>&1
+ansible-playbook -i 'alpha,' -c local --check --vault-password-file "$TMP/vault.pass" -e "@$TMP/extra.yml" \
+  baseline.yml >"$TMP/vault.out" 2>&1
+cp "$TMP/secrets.good" "$W/secrets.yml"
+if grep -q 'expected Ubuntu 24.04' "$TMP/vault.out"; then
+  pass "preflight: encrypted secrets.yml is accepted, other systems are refused"; else
+  fail "preflight: encrypted secrets.yml is accepted, other systems are refused" "$(last "$TMP/vault.out")"; fi
 
 # ---- 4. rendered config.alloy ----
 render() { # app, output
@@ -159,7 +178,15 @@ if bad:
 PY
 
 # ---- 6. secrets and pins ----
-if grep -qxE '/?secrets\.yml' "$ADIR/.gitignore" 2>/dev/null; then pass "secrets.yml is gitignored"; else fail "secrets.yml is gitignored"; fi
+G="$TMP/gitcheck"
+mkdir "$G" && git -C "$G" init -q && cp "$ADIR/.gitignore" "$G/" 2>/dev/null
+why=""
+for f in secrets.yml .secrets.yml.swp secrets.yml.bak secrets.yml~; do
+  git -C "$G" check-ignore -q "$f" || why+="$f not ignored; "
+done
+git -C "$G" check-ignore -q secrets.example.yml && why+="secrets.example.yml ignored; "
+[[ -n "$(git -C "$ADIR" ls-files secrets.yml 2>/dev/null)" ]] && why+="secrets.yml is tracked; "
+[[ -z "$why" ]] && pass "secrets.yml and editor copies are gitignored" || fail "gitignore" "$why"
 
 if git -C "$ADIR" rev-parse --is-inside-work-tree >/dev/null 2>&1 && [[ -n "$(git -C "$ADIR" ls-files . | head -1)" ]]; then
   files="$(git -C "$ADIR" ls-files -z . | xargs -0 -I{} echo "$ADIR/{}")"

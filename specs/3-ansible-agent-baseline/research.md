@@ -50,7 +50,7 @@
 ## 5. Logi
 
 - **Decision**: sterownik `journald` i jedno źródło `loki.source.journal`. Użytkownik `alloy` należy
-  tylko do grup `adm` i `systemd-journal`. Dziennik ma limit 1 GB.
+  tylko do grupy `systemd-journal`. Dziennik ma limit 1 GB.
 - **Rationale**: `loki.source.docker` wymaga gniazda Dockera, a dostęp do niego oznacza roota.
   `docker logs` i podgląd w Coolify nadal działają. Coolify ustawia własny sterownik tylko przy
   włączonym "log drain", którego nie używamy.

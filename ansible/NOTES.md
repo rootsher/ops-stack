@@ -21,7 +21,8 @@ uv run ansible-playbook baseline.yml -J           # wszystkie
 - `baseline.yml`: jedyny playbook, role `docker`, `alloy`, `coolify_server` (w tej kolejności).
 - `group_vars/all.yml`: przypięte wersje Dockera i Alloy, adresy Grafana Cloud (bez sekretów).
 - `roles/alloy/templates/config.alloy.j2`: konfiguracja Alloy. `roles/alloy/tasks/delivery.yml`: dowód dostarczenia.
-- `secrets.yml`: zaszyfrowany Vault, poza Gitem. Nie czytać i nie odszyfrowywać. Wzór: `secrets.example.yml`.
+- `secrets.yml`: zaszyfrowany Vault, poza Gitem; zmiany przez `ansible-vault edit`. Nie czytać i nie
+  odszyfrowywać. Nazwy pól: `secrets.example.yml`.
 - `pyproject.toml` i `uv.lock`: przypięte `ansible-core` i `ansible-lint`.
 
 ## Zasady i pułapki
@@ -44,6 +45,10 @@ uv run ansible-playbook baseline.yml -J           # wszystkie
   Nieznana nazwa apki i brak Coolify kończą się przed zmianami.
 - Rola `alloy` kończy się dowodem dostarczenia: czeka na przyjęte próbki w lokalnym `/metrics` Alloy.
   Zły token zatrzymuje przebieg zamiast po cichu gubić dane.
+- Logi trafiają do Grafany bez filtrowania. Uwaga na dane, których apka nie loguje celowo: błędy
+  Postgresa z wartościami wierszy, adresy IP w logach proxy.
+- Nie ustawiać `ANSIBLE_KEEP_REMOTE_FILES`: token Coolify zostałby w plikach tymczasowych.
+- Apki bez `network_mode: host`: miałyby dostęp do panelu Alloy na `127.0.0.1:12345`.
 - Dashboard `grafana/app-dashboard.json` importuje się ręcznie, raz. Działa na etykietach z
   `specs/3-ansible-agent-baseline/contracts/telemetry-labels.md`. Zmiana etykiety wymaga zmiany dashboardu.
 - Backup (#4): nowa rola w tym samym playbooku. Harmonogram działa na VPS, nigdy w Coolify,

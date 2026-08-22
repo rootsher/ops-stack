@@ -34,3 +34,4 @@
     coolify_server_resp:
       status: "{{ coolify_server_raw.status }}"
       json: "{{ coolify_server_raw.json | default({}) }}"
+  no_log: true

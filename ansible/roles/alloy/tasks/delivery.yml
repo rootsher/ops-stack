@@ -1,6 +1,5 @@
 ---
-# Alloy's own counters only cover this process (a restart resets them). The samples counter
-# includes failed ones, so accepted samples are samples_total minus samples_failed.
+# Alloy's own counters only cover this process (a restart resets them).
 - name: Alloy | wait until Grafana Cloud has accepted samples and log entries
   ansible.builtin.uri:
     url: "http://127.0.0.1:{{ alloy_http_port }}/metrics"
@@ -21,7 +20,7 @@
   ansible.builtin.fail:
     msg: >-
       Grafana Cloud did not accept the data from {{ inventory_hostname }}
-      (samples accepted: {{ alloy_samples_accepted | float | int }}, samples failed: {{ alloy_samples_failed | float | int }},
+      (metrics accepted: {{ alloy_metrics_accepted }}, samples failed: {{ alloy_samples_failed | float | int }},
       log entries sent: {{ alloy_entries_sent | float | int }}, log entries dropped: {{ alloy_entries_dropped | float | int }}).
       Failed or dropped data means a rejected push: check grafana_cloud_token and the Loki and Prometheus URLs and users.
       With nothing failed or dropped, see journalctl -u alloy on the VPS.

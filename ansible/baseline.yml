@@ -4,6 +4,8 @@
   gather_facts: true
   # A failed preflight on one host must stop every host before any role changes a VPS.
   any_errors_fatal: true
+  # Otherwise a host stopped by another host's failure keeps a new config that is never applied.
+  force_handlers: true
   vars_files:
     - secrets.yml
 
@@ -22,6 +24,31 @@
         - grafana_cloud_prometheus_user
       loop_control:
         label: "{{ item }}"
+
+    # grep and not lookup('file'), which would decrypt it.
+    - name: Preflight | secrets.yml is encrypted
+      ansible.builtin.command:
+        argv: [grep, -q, '^[$]ANSIBLE_VAULT;', "{{ playbook_dir }}/secrets.yml"]
+        expand_argument_vars: false
+      check_mode: false
+      delegate_to: localhost
+      become: false
+      changed_when: false
+      register: secrets_encrypted
+      failed_when: false
+
+    - name: Preflight | stop on plain-text secrets
+      ansible.builtin.assert:
+        that: secrets_encrypted.rc == 0
+        quiet: true
+        fail_msg: "secrets.yml is not encrypted: run uv run ansible-vault encrypt secrets.yml"
+
+    - name: Preflight | app name is not localhost
+      # delegate_to localhost would then mean the VPS and send it the Coolify token.
+      ansible.builtin.assert:
+        that: app_name != 'localhost'
+        quiet: true
+        fail_msg: An app cannot be named localhost
 
     - name: Preflight | remote is Ubuntu 24.04
       ansible.builtin.assert:
