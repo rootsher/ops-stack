@@ -1,4 +1,4 @@
-# Handoff: 3-ansible-agent-baseline, 2026-08-03
+# Handoff: 3-ansible-agent-baseline, 2026-10-08
 
 ## What was done
 
@@ -8,11 +8,15 @@
 - Testy offline przechodzą. Rola Coolify sprawdzona na atrapie API, dowód dostarczenia na
   prawdziwym Alloy 1.22.1 z lokalnymi atrapami.
 
+- 2026-10-08, na żywo: `demo` odtworzony przez Terraform, pełny playbook przeszedł, drugi przebieg `changed=0`
+  przy odpowiadającej apce, dane i dashboard w Grafanie (171 serii), restart VPS, przypadki błędów.
+
 ## Decisions made this session
 
 - Backup w całości w #4; telemetria z #5 robiona razem z #3. Opisy issue na GitHubie zmienione.
 - Metryki tylko serwera, logi kontenerów przez journald, żeby Alloy działał bez roota i bez dostępu
   do Dockera.
+- Klucz SSH bez hasła i hasło Vault w pliku na PC: operator nie chce kroków ręcznych.
 - Operator pozwolił robić z serwerem `demo` wszystko, także go odtworzyć.
 - Dowód dostarczenia metryk wymaga dwóch liczników naraz; powód jest w `roles/alloy/vars/main.yml`.
 
@@ -22,12 +26,11 @@
 
 ## What did not work or is blocked
 
-- Nic nie było jeszcze uruchomione na prawdziwym VPS ani z prawdziwą Grafaną (T012-T015).
-- T012 czeka na operatora: klucz SSH z hasłem oraz tokeny Coolify i Grafana Cloud.
-- `grafana_cloud_prometheus_url` i `grafana_cloud_prometheus_user` w `ansible/group_vars/all.yml` są
-  puste. Bez nich playbook zatrzyma się na sprawdzeniu wstępnym.
+- Nie sprawdzono restartu VPS przy wyłączonym Coolify (zatrzymanie Coolify wymaga `sudo`).
+- Coolify Sentinel na VPS próbuje wysyłać dane na domowy adres IP, port 8000, i zawsze kończy się to błędem
+  (panel słucha tylko na `127.0.0.1`). Zaśmieca to logi; do wyłączenia w ustawieniach serwera.
+- Token Coolify wygasa ok. 2027-01-13.
 
 ## Next step
 
-Operator wykonuje sekcję 2 z `quickstart.md`. Potem odtworzenie `demo` i pierwszy przebieg
-playbooka (sekcja 3). `Closes #3` i `Closes #5` dopisać do PR dopiero po sekcjach 3-6.
+Operator przegląda i merguje PR #10. Potem #4 (backupy).

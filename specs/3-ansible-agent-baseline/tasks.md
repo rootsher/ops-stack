@@ -47,10 +47,10 @@
 
 ## Phase 7: Weryfikacja na żywo (operator)
 
-- [ ] T012 (operator) Przygotowanie kluczy i tokenów: quickstart.md, sekcja 2
-- [ ] T013 [US1] (operator) Świeży VPS: quickstart.md, sekcja 3
-- [ ] T014 [US2] (operator) Grafana: quickstart.md, sekcja 4
-- [ ] T015 [US3] (operator) Powtórny przebieg, restart i błędy: quickstart.md, sekcje 5 i 6
+- [X] T012 (operator) Przygotowanie kluczy i tokenów: quickstart.md, sekcja 2
+- [X] T013 [US1] (operator) Świeży VPS: quickstart.md, sekcja 3
+- [X] T014 [US2] (operator) Grafana: quickstart.md, sekcja 4
+- [ ] T015 [US3] (operator) Powtórny przebieg, restart i błędy: quickstart.md, sekcje 5 i 6 (zostało: restart VPS przy wyłączonym Coolify, wymaga `sudo`)
 
 ## Dependencies
 

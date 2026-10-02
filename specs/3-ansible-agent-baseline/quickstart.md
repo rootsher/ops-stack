@@ -8,14 +8,14 @@ Polecenia bez innej wskazówki uruchamia się w `ansible/`.
 
 ## 2. Przygotowanie (raz)
 
-1. Klucz SSH z hasłem: `ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_vps`, potem
-   `ssh-add -t 1h ~/.ssh/id_ed25519_vps`. Część publiczną wpisać w `terraform/terraform.tfvars` jako
+1. Klucz SSH bez hasła: `ssh-keygen -t ed25519 -N '' -f ~/.ssh/id_ed25519_vps`. Część publiczną wpisać w `terraform/terraform.tfvars` jako
    `operator_ssh_public_key`.
 2. Coolify (`http://coolify.localhost:8000`): włączyć API w ustawieniach i utworzyć token z prawami
    `read`, `write`, `deploy` (bez `root` i `read:sensitive`).
 3. Grafana Cloud: utworzyć osobny token (nie ten z PC) z prawami `metrics:write` i `logs:write`. Adresy i identyfikatory
    Loki oraz Prometheus wpisać w `group_vars/all.yml`.
-4. `uv run ansible-vault create secrets.yml` i wpisać oba tokeny (nazwy w `secrets.example.yml`).
+4. Hasło Vault wylosować do `~/.config/ops-stack/vault-pass` (0600) i ustawić
+   `ANSIBLE_VAULT_PASSWORD_FILE` na ten plik. Potem `uv run ansible-vault create secrets.yml` i wpisać oba tokeny (nazwy w `secrets.example.yml`).
    Plik od razu powstaje zaszyfrowany; późniejsze zmiany przez `ansible-vault edit`.
 
 ## 3. Świeży VPS
@@ -26,14 +26,14 @@ Polecenia bez innej wskazówki uruchamia się w `ansible/`.
    zastępować tylko serwer `demo` i dodawać klucz operatora.
 2. Gdy adres się zmienił, poprawić rekord A `demo-app` w Cloudflare. Gdy adres jest ten sam, wykonać
    `ssh-keygen -R <ip>`.
-3. `time uv run ansible-playbook baseline.yml -J -l demo`: bez błędów, poniżej 15 minut.
+3. `time uv run ansible-playbook baseline.yml -l demo`: bez błędów, poniżej 15 minut.
 4. W Coolify jest jeden serwer `demo`, osiągalny, z działającym proxy.
 5. Wdrożyć `app-demo`; `https://demo-app.example.com` odpowiada 200.
 6. Na VPS `ss -ltn`: Alloy słucha tylko na `127.0.0.1`. Z zewnątrz nie ma nowych portów.
 
 ## 4. Grafana
 
-1. Zaimportować `grafana/app-dashboard.json` i wybrać źródła danych.
+1. Zaimportować `grafana/app-dashboard.json` do folderu `Apps`.
 2. Na liście `app` jest `demo`; widać świeże metryki i logi, także logi kontenera apki.
 3. `count({app="demo"})` zwraca mniej niż 1000.
 
