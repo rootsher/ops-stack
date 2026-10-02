@@ -28,7 +28,7 @@
 
 - Nie sprawdzono restartu VPS przy wyłączonym Coolify (zatrzymanie Coolify wymaga `sudo`).
 - Coolify Sentinel na VPS próbuje wysyłać dane na domowy adres IP, port 8000, i zawsze kończy się to błędem
-  (panel słucha tylko na `127.0.0.1`). Zaśmieca to logi; do wyłączenia w ustawieniach serwera.
+  (panel słucha tylko na `127.0.0.1`). Coolify nie pozwala go wyłączyć, więc Alloy odrzuca jego logi.
 - Token Coolify wygasa ok. 2027-01-13.
 
 ## Next step

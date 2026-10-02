@@ -117,6 +117,13 @@ loki.process "journal" {
 		}
 	}
 
+	// Coolify starts Sentinel on every server and has no switch for it. The panel is local only, so it
+	// just logs failed pushes.
+	stage.match {
+		selector = `{container="coolify-sentinel"}`
+		action   = "drop"
+	}
+
 	stage.structured_metadata {
 		values = {unit = "", container = ""}
 	}

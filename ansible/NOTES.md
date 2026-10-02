@@ -57,5 +57,7 @@ uv run ansible-playbook baseline.yml           # wszystkie
 - Apki bez `network_mode: host`: miałyby dostęp do panelu Alloy na `127.0.0.1:12345`.
 - Dashboard `grafana/app-dashboard.json` importuje się ręcznie, raz. Działa na etykietach z
   `specs/3-ansible-agent-baseline/contracts/telemetry-labels.md`. Zmiana etykiety wymaga zmiany dashboardu.
+- Coolify sam stawia na VPS kontener `coolify-sentinel` (wykresy w panelu) i nie ma na to wyłącznika;
+  usunięty wraca. Nie może dosięgnąć lokalnego panelu, więc tylko loguje błędy. Alloy odrzuca jego logi.
 - Backup (#4): nowa rola w tym samym playbooku. Harmonogram działa na VPS, nigdy w Coolify,
   bo backup zależałby wtedy od `ops-stack`.
