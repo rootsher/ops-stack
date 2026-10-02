@@ -7,11 +7,17 @@ Baseline na każdym VPS apki: Docker, Grafana Alloy i wpis serwera w lokalnym Co
 
 ```bash
 cd ansible
-uv run ansible-playbook baseline.yml -J -l demo   # jedna apka
-uv run ansible-playbook baseline.yml -J           # wszystkie
+export ANSIBLE_VAULT_PASSWORD_FILE=~/.config/ops-stack/vault-pass
+uv run ansible-playbook baseline.yml -l demo   # jedna apka
+uv run ansible-playbook baseline.yml           # wszystkie
 ```
 
-- `-J` pyta o hasło do `secrets.yml` (Ansible Vault).
+- Hasło do `secrets.yml` (Ansible Vault) leży w `~/.config/ops-stack/vault-pass` (0600, poza repo). Klucz SSH
+  `~/.ssh/id_ed25519_vps` jest bez hasła. Decyzja operatora: przebieg o nic nie pyta.
+- Token Coolify wygasa ok. 2027-01-13, token Grafany `apps-vps-alloy` ok. 2027-12-14. Po wygaśnięciu pierwszego
+  nie działa tylko playbook; po wygaśnięciu drugiego VPS przestaje wysyłać logi i metryki.
+- Grafana jest wspólna z monitoringiem PC (`job="secmon"`, folder `PC Security`). Apki mają osobny token,
+  `job` równe `vps` i `node` oraz folder `Apps`. Nie mieszać.
 - `-l <app>` wybiera apkę. Nazwy i adresy dają `terraform output -json apps` (przez `inventory.sh`).
   Bez `-l` przebieg obejmuje wszystkie apki.
 - Po każdej zmianie w tym katalogu: `./tests/offline.sh`.
