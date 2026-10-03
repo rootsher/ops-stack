@@ -8,6 +8,12 @@
 
 **Input**: Issue #9 - "app-template: szablon repo dla apek + skrypt dodawania nowej apki". Nowe apki (`app-<nazwa>`) mają powstawać z gotowego szablonu (Next.js + React + Node + Postgres), a nie od zera. Wspólna konfiguracja serwerów zostaje w `ops-stack`.
 
+## Clarifications
+
+### Session 2026-10-08
+
+- Q: Czy push do `main` wdraża od razu, czy dopiero po zielonym CI? -> A: Od razu, przez webhook; CI działa równolegle i nie blokuje wdrożenia.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Gotowy szablon apki (Priority: P1)
@@ -93,6 +99,7 @@ prawdziwym serwerze, a #4 miało prawdziwą bazę do backupu.
   nie nadpisuje.
 - Pierwszy deploy się nie udaje: polecenie kończy się błędem i wskazuje, gdzie są logi.
 - Nowa wersja nie przechodzi kontroli stanu: poprzednia wersja działa dalej.
+- Czerwone CI na `main`: wdrożenie i tak rusza; kod sprawdza się wcześniej, na PR.
 - Wyłączony `ops-stack`: wdrożone apki i ich bazy działają bez zmian.
 
 ## Requirements *(mandatory)*
@@ -120,7 +127,8 @@ prawdziwym serwerze, a #4 miało prawdziwą bazę do backupu.
   nadpisywać istniejących zasobów, które nie należą do tej apki.
 - **FR-011**: Sekrety MUST NOT trafiać do repozytoriów, wyjścia polecenia ani listy procesów. Klucz
   deploy i sekret webhooka MUST być inne dla każdej apki.
-- **FR-012**: Push do `main` MUST wyzwalać wdrożenie bez ręcznej konfiguracji.
+- **FR-012**: Push do `main` MUST wyzwalać wdrożenie od razu, przez webhook, bez ręcznej konfiguracji i bez
+  czekania na wynik CI.
 - **FR-013**: `app-demo` MUST działać na szablonie pod dotychczasowym adresem.
 - **FR-014**: Poza zakresem: tworzenie VPS i jego baseline (#1, #3), backupy (#4), telemetria (#5),
   przenoszenie zmian szablonu do istniejących apek, usuwanie apek, własne domeny apek.
