@@ -14,7 +14,7 @@
 - [X] T002 [US1] Baza: połączenie, schemat, pierwsza migracja i migrator w `app-template/src/db/` i `app-template/drizzle/`
 - [X] T003 [US1] Endpointy `src/app/api/health/route.ts` i `src/app/api/ready/route.ts` według `contracts/app-contract.md`, testy w `app-template/tests/`
 - [X] T004 [US1] `app-template/Dockerfile`, `.dockerignore`, `compose.yaml` (baza lokalna) i `README.md`
-- [ ] T005 [P] [US3] Wspólne CI w `.github/workflows/app-ci.yml`
+- [X] T005 [P] [US3] Wspólne CI w `.github/workflows/app-ci.yml`
 - [ ] T006 [US3] `app-template/.github/workflows/ci.yml`, utworzenie prywatnego repo `rootsher/app-template` jako szablonu, dostęp do workflow z `ops-stack`, zielony przebieg na gałęzi `issue-9`
 
 ## Phase 2: Polecenie (US2)
@@ -23,10 +23,10 @@
 
 **Test niezależny**: `ansible/tests/offline.sh` z atrapami API.
 
-- [ ] T007 [US2] Preflight w `ansible/new-app.yml` i `ansible/roles/new_app/tasks/preflight.yml`; reguły nazw i rozpoznawania z `data-model.md`; pole w `ansible/secrets.example.yml`
-- [ ] T008 [US2] Repo z szablonu i rekord DNS w `ansible/roles/new_app/tasks/github.yml` i `dns.yml`
-- [ ] T009 [US2] Klucz deploy, aplikacja, baza, `DATABASE_URL` i webhook w `ansible/roles/new_app/tasks/coolify.yml` i `webhook.yml`
-- [ ] T010 [US2] Pierwszy deploy i sprawdzenie publicznego adresu w `ansible/roles/new_app/tasks/deploy.yml`
+- [X] T007 [US2] Preflight w `ansible/new-app.yml` i `ansible/roles/new_app/tasks/preflight.yml`; reguły nazw i rozpoznawania z `data-model.md`; pole w `ansible/secrets.example.yml`
+- [X] T008 [US2] Repo z szablonu i rekord DNS w `ansible/roles/new_app/tasks/github.yml` i `dns.yml`
+- [X] T009 [US2] Klucz deploy, aplikacja, baza, `DATABASE_URL` i webhook w `ansible/roles/new_app/tasks/coolify.yml` i `webhook.yml`
+- [X] T010 [US2] Pierwszy deploy i sprawdzenie publicznego adresu w `ansible/roles/new_app/tasks/deploy.yml`
 - [ ] T011 [US2] Przypadki na atrapach GitHuba, Cloudflare i Coolify w `ansible/tests/`: nowa apka, drugi przebieg bez zmian, wznowienie, odmowy, brak sekretów w wyjściu
 
 ## Phase 3: `app-demo` na szablonie (US4)
