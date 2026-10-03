@@ -34,5 +34,8 @@ Przy każdej zmianie w `modules/app-vps/main.tf` sprawdź `terraform graph`, że
   staną do czasu poprawki w `terraform.tfvars` i `apply`; działające apki nie ucierpią.
 - Klucz publiczny Coolify trafia na serwer tylko przy jego tworzeniu. `ignore_changes` na
   `ssh_keys` chroni istniejący serwer przed odtworzeniem, gdy klucz się zmieni.
-- Do nowych serwerów może się zalogować tylko Coolify. Klucz operatora (potrzebny Ansible, issue #3)
-  trzeba dodać świadomie; istniejące serwery nie dostaną go przez `apply`.
+- Na nowe serwery trafiają dwa klucze: Coolify (`coolify_ssh_public_key`) i operatora
+  (`operator_ssh_public_key`, dla Ansible, `ansible/`). Klucz operatora trafia tylko przy tworzeniu
+  serwera. Istniejące serwery go nie dostają przez `apply` (`ssh_keys` jest w `ignore_changes`).
+  Odtworzenie istniejącego serwera z kluczem operatora: `terraform apply -replace` (kroki w
+  `specs/3-ansible-agent-baseline/quickstart.md`). Usuwa dane na serwerze.

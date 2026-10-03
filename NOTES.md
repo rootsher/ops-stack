@@ -35,8 +35,8 @@ Decided in chat (2026-06-15); implementation progress is tracked in the issues b
   Hetzner's API lists this tier as `cx23`, not `cx22` - confirmed against the live API
   while implementing issue #1).
 - **IaC**: Terraform provisions (VPS, Hetzner Cloud Firewall, network, B2 bucket); Ansible
-  configures what's installed on a VPS after creation (Docker, Coolify remote agent, Grafana
-  Alloy, WAL-G/pgBackRest + its scheduler).
+  configures what's installed on a VPS after creation (Docker, Grafana Alloy; see `ansible/`).
+  The backup agent (WAL-G/pgBackRest + its scheduler) comes in #4.
 - **CI/CD**: CI entirely on GitHub Actions (build/test), in each `app-*` repo. CD (the actual
   release) is triggered from `ops-stack`, which runs **Coolify** (self-hosted, free) as the
   single deploy orchestrator for every app - no per-VPS deploy tooling. Coolify is exposed to
@@ -44,9 +44,10 @@ Decided in chat (2026-06-15); implementation progress is tracked in the issues b
   forwards only the GitHub webhook path; the Coolify panel is reachable on `127.0.0.1` only.
   Runs on regular Docker through `sudo` (operator not in the `docker` group). See
   `coolify/NOTES.md`.
-- **App VPS shape**: every `app-*` VPS runs the same baseline agents (Coolify remote agent,
-  Grafana Alloy, backup agent) regardless of the app's internal stack. A shared Ansible role
-  provides this baseline. The apps themselves will usually (not necessarily) share one
+- **App VPS shape**: every `app-*` VPS runs the same baseline (Docker, Grafana Alloy, and a
+  Coolify server entry reached over SSH; Coolify has no agent process on the VPS) regardless of
+  the app's internal stack. A shared Ansible playbook provides this baseline. The backup agent
+  joins it in #4. The apps themselves will usually (not necessarily) share one
   internal stack: **Next.js + React + Node + Postgres**.
 - **Telemetry (logs + metrics)**: **Grafana Cloud** (hosted, free tier first: 10k active
   series, 50GB each logs/traces/profiles, 14-day retention). Self-hosting Grafana/Loki/Mimir
@@ -54,7 +55,8 @@ Decided in chat (2026-06-15); implementation progress is tracked in the issues b
   service, which the local machine isn't. Per-app separation is via an `app` label set from
   the provisioning variable, not via separate Grafana Cloud stacks (that would fragment the
   free-tier quota). One Grafana stack, one dashboard templated with an `$app` picker variable
-  - adding app N+1 needs zero manual Grafana work.
+  - adding app N+1 needs zero manual Grafana work. Logs are read from journald (container logs
+  included, via Docker's journald driver); host metrics only, since each VPS runs one app.
 - **Backups (PITR + LTR)**: **Backblaze B2**, deliberately off-Hetzner for real
   disaster-recovery isolation (a Hetzner-side incident must not take out backups too). WAL-G
   or pgBackRest for continuous WAL archiving (PITR) plus periodic full dumps with a lifecycle
@@ -83,8 +85,10 @@ running end-to-end (provisioned, deployable, observed, backed up), in dependency
 4. [#4](https://github.com/rootsher/ops-stack/issues/4) - Postgres PITR + LTR backups to Backblaze B2
 5. [#5](https://github.com/rootsher/ops-stack/issues/5) - Grafana Cloud + Alloy, per-app breakdown
 
-#3 depends on #1 and #2 (needs a VPS, and registers into Coolify). #4 and #5 only become
-meaningful once #3 is done (they need a real app/database running to back up or observe).
+#3 depends on #1 and #2 (needs a VPS, and registers into Coolify). #5 is delivered in the same
+PR as #3 (`ansible/` plus `grafana/app-dashboard.json`). #4 depends on #3 (it needs a real
+app/database running to back up). The #3/#5 code is verified live on `demo` (2026-10-08)
+and waits for the merge of PR #10.
 
 Deliberately deferred, not in scope yet: Cloudflare Access on the tunnel, Authenticated Origin Pulls, WAF rules beyond Cloudflare's managed defaults,
 per-app alerting, automated backup audits/restore-drills. Revisit once the above five are

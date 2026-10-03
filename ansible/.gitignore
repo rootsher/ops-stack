@@ -1,0 +1,4 @@
+*secrets.yml*
+!secrets.example.yml
+.venv/
+.ansible/

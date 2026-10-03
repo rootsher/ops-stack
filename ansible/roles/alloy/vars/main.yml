@@ -1,0 +1,18 @@
+---
+# Read from the registered alloy_metrics (tasks/delivery.yml); templated only when used.
+alloy_text: "{{ alloy_metrics.content | default('') }}"
+alloy_samples_failed: "{{ alloy_text | regex_findall('(?m)^prometheus_remote_storage_samples_failed_total\\{[^}]*\\} (\\S+)$') | map('float') | sum }}"
+alloy_samples_sent: "{{ alloy_text | regex_findall('(?m)^prometheus_remote_storage_samples_total\\{[^}]*\\} (\\S+)$') | map('float') | sum }}"
+alloy_last_sent: >-
+  {{ alloy_text | regex_findall('(?m)^prometheus_remote_storage_queue_highest_sent_timestamp_seconds\{[^}]*\} (\S+)$')
+  | map('float') | sum }}
+# Both are needed: samples_total also counts retries to an unreachable server (the timestamp then
+# stays 0), and the timestamp also moves when a batch is refused, e.g. with 401 (samples_failed grows).
+alloy_metrics_accepted: "{{ alloy_last_sent | float > 0 and alloy_samples_sent | float > alloy_samples_failed | float }}"
+alloy_entries_sent: "{{ alloy_text | regex_findall('(?m)^loki_write_sent_entries_total\\{[^}]*\\} (\\S+)$') | map('float') | sum }}"
+alloy_entries_dropped: "{{ alloy_text | regex_findall('(?m)^loki_write_dropped_entries_total\\{[^}]*\\} (\\S+)$') | map('float') | sum }}"
+alloy_delivered: "{{ alloy_metrics_accepted | bool and alloy_entries_sent | float > 0 }}"
+# Nothing accepted yet but something refused: a wrong token, no point in waiting longer.
+alloy_rejected: >-
+  {{ (alloy_samples_failed | float > 0 and not alloy_metrics_accepted | bool)
+  or (alloy_entries_dropped | float > 0 and alloy_entries_sent | float <= 0) }}

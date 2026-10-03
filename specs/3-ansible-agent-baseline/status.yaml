@@ -1,0 +1,10 @@
+feature: 3-ansible-agent-baseline
+category: infrastructure
+mode: manual
+stage: handed-off
+approvals:
+  plan: approved
+plan_approved_by: 4412263+rootsher@users.noreply.github.com
+plan_approved_at: 2026-08-03
+plan_approved_commit: 7fed85985bc286c7cca48bae0d7c28deb0952feb860ec1a640848a82d9c401b4
+issue: 3

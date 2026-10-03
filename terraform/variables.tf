@@ -18,3 +18,8 @@ variable "coolify_ssh_public_key" {
   description = "Public key of Coolify's \"coolify-app-servers\" key pair; lets Coolify deploy to new servers."
   type        = string
 }
+
+variable "operator_ssh_public_key" {
+  description = "Public key of the operator's SSH key pair (~/.ssh/id_ed25519_vps); lets Ansible log in as root on new servers."
+  type        = string
+}

@@ -1,0 +1,148 @@
+// Managed by Ansible. Labels follow specs/3-ansible-agent-baseline/contracts/telemetry-labels.md.
+
+local.file "token" {
+	filename  = "/etc/alloy/grafana-cloud-token"
+	is_secret = true
+}
+
+// ---- Metrics: node metrics only, explicit collectors keep the series count low ----
+
+prometheus.exporter.unix "node" {
+	set_collectors = ["cpu", "diskstats", "filesystem", "loadavg", "meminfo", "netdev", "stat", "uname"]
+
+	disk {
+		device_exclude = "^(z?ram|loop|fd|(h|s|v|xv)d[a-z]|nvme\\d+n\\d+p)\\d+$"
+	}
+
+	filesystem {
+		fs_types_exclude     = "^(autofs|binfmt_misc|bpf|cgroup2?|configfs|debugfs|devpts|devtmpfs|erofs|fusectl|hugetlbfs|iso9660|mqueue|nsfs|overlay|proc|procfs|pstore|rpc_pipefs|securityfs|selinuxfs|squashfs|sysfs|tmpfs|tracefs)$"
+		mount_points_exclude = "^/(dev|proc|run|sys|var/lib/docker/.+|var/lib/containers/storage/.+)($|/)"
+	}
+
+	netdev {
+		device_exclude = "^(lo|veth.*|docker.*|br-.*)$"
+	}
+}
+
+// Replaces the exporter's own job and instance labels.
+discovery.relabel "node" {
+	targets = prometheus.exporter.unix.node.targets
+
+	rule {
+		target_label = "job"
+		replacement  = "node"
+	}
+
+	rule {
+		target_label = "instance"
+		replacement  = {{ app_name | to_json }}
+	}
+
+	rule {
+		target_label = "app"
+		replacement  = {{ app_name | to_json }}
+	}
+}
+
+prometheus.scrape "node" {
+	targets         = discovery.relabel.node.output
+	job_name        = "node"
+	scrape_interval = {{ alloy_scrape_interval | to_json }}
+	forward_to      = [prometheus.remote_write.cloud.receiver]
+}
+
+prometheus.remote_write "cloud" {
+	endpoint {
+		url = {{ grafana_cloud_prometheus_url | to_json }}
+
+		basic_auth {
+			username = {{ grafana_cloud_prometheus_user | to_json }}
+			password = local.file.token.content
+		}
+	}
+}
+
+// ---- Logs: the systemd journal, which also holds container logs (Docker journald driver) ----
+
+// source=container when the entry has CONTAINER_NAME. Docker's journald driver sets PRIORITY
+// to info for stdout and err for stderr, so level only separates those two for containers.
+// unit and container become structured metadata below, never labels.
+loki.relabel "journal" {
+	forward_to = []
+
+	rule {
+		target_label = "source"
+		replacement  = "system"
+	}
+
+	rule {
+		source_labels = ["__journal_container_name"]
+		regex         = ".+"
+		target_label  = "source"
+		replacement   = "container"
+	}
+
+	rule {
+		source_labels = ["__journal_container_name"]
+		target_label  = "container"
+	}
+
+	rule {
+		source_labels = ["__journal__systemd_unit"]
+		target_label  = "unit"
+	}
+
+	rule {
+		source_labels = ["__journal_priority_keyword"]
+		target_label  = "level"
+	}
+}
+
+loki.source.journal "vps" {
+	max_age       = "12h"
+	labels        = {app = {{ app_name | to_json }}, job = "vps"}
+	relabel_rules = loki.relabel.journal.rules
+	forward_to    = [loki.process.journal.receiver]
+}
+
+loki.process "journal" {
+	forward_to = [loki.write.cloud.receiver]
+
+	// Alloy's own delivery errors would be shipped as new entries that fail the same way.
+	stage.match {
+		selector = `{unit="alloy.service"}`
+
+		stage.drop {
+			expression = "(?i)(sending batch|failed to send|non-recoverable|remote.?write)"
+		}
+	}
+
+	// Coolify starts Sentinel on every server and has no switch for it. The panel is local only, so it
+	// just logs failed pushes.
+	stage.match {
+		selector = `{container="coolify-sentinel"}`
+		action   = "drop"
+	}
+
+	stage.structured_metadata {
+		values = {unit = "", container = ""}
+	}
+
+	stage.label_drop {
+		values = ["unit", "container"]
+	}
+}
+
+// max_backoff_retries = 0 retries until the push works; the reader then blocks and the
+// journal itself holds the backlog, so memory stays bounded. 4xx other than 429 is dropped.
+loki.write "cloud" {
+	endpoint {
+		url                 = {{ grafana_cloud_loki_url | to_json }}
+		max_backoff_retries = 0
+
+		basic_auth {
+			username = {{ grafana_cloud_loki_user | to_json }}
+			password = local.file.token.content
+		}
+	}
+}
