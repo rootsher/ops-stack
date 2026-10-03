@@ -10,10 +10,10 @@
 
 **Test niezależny**: zielony przebieg wspólnego CI w repo szablonu.
 
-- [ ] T001 [US1] Szkielet Next.js z lintem, typami i stroną główną w `app-template/` (`package.json`, `src/app/`)
-- [ ] T002 [US1] Baza: połączenie, schemat, pierwsza migracja i migrator w `app-template/src/db/` i `app-template/drizzle/`
-- [ ] T003 [US1] Endpointy `src/app/api/health/route.ts` i `src/app/api/ready/route.ts` według `contracts/app-contract.md`, testy w `app-template/tests/`
-- [ ] T004 [US1] `app-template/Dockerfile`, `.dockerignore`, `compose.yaml` (baza lokalna) i `README.md`
+- [X] T001 [US1] Szkielet Next.js z lintem, typami i stroną główną w `app-template/` (`package.json`, `src/app/`)
+- [X] T002 [US1] Baza: połączenie, schemat, pierwsza migracja i migrator w `app-template/src/db/` i `app-template/drizzle/`
+- [X] T003 [US1] Endpointy `src/app/api/health/route.ts` i `src/app/api/ready/route.ts` według `contracts/app-contract.md`, testy w `app-template/tests/`
+- [X] T004 [US1] `app-template/Dockerfile`, `.dockerignore`, `compose.yaml` (baza lokalna) i `README.md`
 - [ ] T005 [P] [US3] Wspólne CI w `.github/workflows/app-ci.yml`
 - [ ] T006 [US3] `app-template/.github/workflows/ci.yml`, utworzenie prywatnego repo `rootsher/app-template` jako szablonu, dostęp do workflow z `ops-stack`, zielony przebieg na gałęzi `issue-9`
 
