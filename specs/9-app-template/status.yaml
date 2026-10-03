@@ -1,7 +1,7 @@
 feature: 9-app-template
 category: infrastructure
 mode: manual
-stage: specified
+stage: planned
 approvals:
   plan: pending
 issue: 9
