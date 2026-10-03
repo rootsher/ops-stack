@@ -1,0 +1,8 @@
+---
+# Names from specs/9-app-template/data-model.md.
+new_app_repo: "{{ github_owner }}/app-{{ app_name }}"
+new_app_domain: "{{ app_name }}{{ new_app_domain_suffix }}"
+new_app_resource: "app-{{ app_name }}"
+new_app_db_resource: "app-{{ app_name }}-db"
+new_app_key_name: "app-{{ app_name }}-deploy"
+new_app_environment: production

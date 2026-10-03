@@ -3,6 +3,8 @@ app_name: "{{ inventory_hostname }}"
 
 coolify_api_url: http://127.0.0.1:8000/api/v1
 coolify_ssh_key_name: coolify-app-servers
+cloudflare_api_url: https://api.cloudflare.com/client/v4
+github_owner: rootsher
 
 docker_ce_version: 5:29.10.2-1~ubuntu.24.04~noble
 docker_ce_cli_version: 5:29.10.2-1~ubuntu.24.04~noble

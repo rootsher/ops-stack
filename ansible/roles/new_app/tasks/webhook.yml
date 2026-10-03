@@ -1,0 +1,60 @@
+---
+# The secret is set in Coolify before GitHub learns it, so no interruption leaves a hook that
+# Coolify would reject. An interruption after the PATCH just means a new secret next run.
+- name: Webhook | hooks of the repository
+  ansible.builtin.include_tasks: gh.yml
+  vars:
+    new_app_gh:
+      args: ["repos/{{ new_app_repo }}/hooks"]
+
+- name: Webhook | the hook with our URL
+  ansible.builtin.set_fact:
+    new_app_hook: "{{ new_app_gh_resp.json | selectattr('config.url', 'equalto', new_app_webhook_url) | first | default({}) }}"
+
+- name: Webhook | the hook is missing or not usable
+  ansible.builtin.set_fact:
+    new_app_hook_needed: "{{ new_app_hook | length == 0 or not new_app_hook.active | bool or new_app_hook.events != ['push'] }}"
+
+- name: Webhook | set up a new secret and the hook
+  when: new_app_hook_needed | bool
+  block:
+    - name: Webhook | draw the secret
+      ansible.builtin.set_fact:
+        new_app_webhook_secret: "{{ lookup('ansible.builtin.password', '/dev/null length=48 chars=ascii_letters,digits') }}"
+      no_log: true
+
+    - name: Webhook | store the secret in Coolify
+      ansible.builtin.include_tasks: coolify_api.yml
+      vars:
+        coolify_server_call:
+          method: PATCH
+          path: "/applications/{{ new_app_app_uuid }}"
+          write: true
+          expect: [200, 201]
+          body:
+            manual_webhook_secret_github: "{{ new_app_webhook_secret }}"
+      no_log: true
+
+    - name: Webhook | create or repair the hook on GitHub
+      ansible.builtin.include_tasks: gh.yml
+      vars:
+        new_app_gh:
+          args: >-
+            {{ ['repos/' ~ new_app_repo ~ '/hooks' ~ ('/' ~ new_app_hook.id if new_app_hook | length > 0 else ''),
+            '--method', 'PATCH' if new_app_hook | length > 0 else 'POST'] }}
+          write: true
+          body:
+            name: web
+            active: true
+            events: [push]
+            config:
+              url: "{{ new_app_webhook_url }}"
+              content_type: json
+              secret: "{{ new_app_webhook_secret }}"
+              insecure_ssl: "0"
+      no_log: true
+  always:
+    - name: Webhook | forget the secret
+      ansible.builtin.set_fact:
+        new_app_webhook_secret: ""
+      no_log: true

@@ -1,0 +1,20 @@
+---
+# Runs on this machine only: the VPS is never contacted, ansible_host is just its address.
+- name: New app | everything is delegated to localhost
+  delegate_to: localhost
+  become: false
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  block:
+    - name: New app | preflight (read-only)
+      ansible.builtin.include_tasks: preflight.yml
+    - name: New app | GitHub repository
+      ansible.builtin.include_tasks: github.yml
+    - name: New app | DNS record
+      ansible.builtin.include_tasks: dns.yml
+    - name: New app | Coolify resources
+      ansible.builtin.include_tasks: coolify.yml
+    - name: New app | webhook
+      ansible.builtin.include_tasks: webhook.yml
+    - name: New app | deploy and verify
+      ansible.builtin.include_tasks: deploy.yml

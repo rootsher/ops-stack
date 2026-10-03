@@ -1,0 +1,12 @@
+---
+- name: GitHub | generate the repository from the template
+  ansible.builtin.include_tasks: gh.yml
+  vars:
+    new_app_gh:
+      args: ["repos/{{ new_app_template_repo }}/generate", --method, POST]
+      write: true
+      body:
+        owner: "{{ github_owner }}"
+        name: "app-{{ app_name }}"
+        private: true
+  when: not new_app_repo_exists | bool

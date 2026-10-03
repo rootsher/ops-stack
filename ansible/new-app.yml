@@ -1,0 +1,11 @@
+---
+# One new app, end to end: repository, DNS, Coolify resources, webhook, first deploy.
+#   uv run ansible-playbook new-app.yml -l <name>
+# Safe to repeat; never deletes anything. Everything runs on this machine (see roles/new_app).
+- name: Add a new app
+  hosts: all
+  gather_facts: false
+  vars_files:
+    - secrets.yml
+  roles:
+    - new_app

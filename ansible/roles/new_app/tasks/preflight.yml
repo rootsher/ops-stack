@@ -1,0 +1,321 @@
+---
+# Every check happens here, before the first write anywhere. Nothing in this file changes anything.
+
+# ---- the request ----
+- name: Preflight | exactly one app is selected
+  ansible.builtin.assert:
+    that:
+      - ansible_limit is defined
+      - ansible_play_hosts_all | length == 1
+    quiet: true
+    fail_msg: >-
+      new-app.yml needs exactly one app: run uv run ansible-playbook new-app.yml -l <name>
+      (selected: {{ ansible_play_hosts_all | length }} hosts, -l {{ 'given' if ansible_limit is defined else 'missing' }})
+
+- name: Preflight | app name is valid and not localhost
+  # delegate_to localhost would otherwise mean the VPS and send it the tokens.
+  ansible.builtin.assert:
+    that:
+      - app_name != 'localhost'
+      - app_name is regex('^[a-z]([a-z0-9-]{0,38}[a-z0-9])?$')
+    quiet: true
+    fail_msg: >-
+      '{{ app_name }}' is not a valid app name: 1-40 characters, lowercase letters, digits and '-',
+      starting with a letter and ending with a letter or digit (and not localhost)
+
+- name: Preflight | required secrets are set
+  ansible.builtin.assert:
+    that: lookup('ansible.builtin.vars', item, default='') | string | trim | length > 0
+    quiet: true
+    fail_msg: "{{ item }} is missing or empty (secrets.yml, see secrets.example.yml)"
+  loop:
+    - coolify_api_token
+    - cloudflare_api_token
+  loop_control:
+    label: "{{ item }}"
+
+# grep and not lookup('file'), which would decrypt it.
+- name: Preflight | secrets.yml is encrypted
+  ansible.builtin.command:
+    argv: [grep, -q, '^[$]ANSIBLE_VAULT;', "{{ playbook_dir }}/secrets.yml"]
+    expand_argument_vars: false
+  check_mode: false
+  changed_when: false
+  register: new_app_secrets_encrypted
+  failed_when: false
+
+- name: Preflight | stop on plain-text secrets
+  ansible.builtin.assert:
+    that: new_app_secrets_encrypted.rc == 0
+    quiet: true
+    fail_msg: "secrets.yml is not encrypted: run uv run ansible-vault encrypt secrets.yml"
+
+# ---- GitHub ----
+- name: Preflight | gh is logged in
+  ansible.builtin.command:
+    argv: [gh, auth, status]
+  changed_when: false
+  register: new_app_gh_auth
+  failed_when: false
+
+- name: Preflight | gh login works
+  ansible.builtin.assert:
+    that: new_app_gh_auth.rc == 0
+    quiet: true
+    fail_msg: "gh is not authenticated (or not installed): run gh auth login"
+
+- name: Preflight | the template repository
+  ansible.builtin.include_tasks: gh.yml
+  vars:
+    new_app_gh:
+      args: ["repos/{{ new_app_template_repo }}"]
+
+- name: Preflight | the template repository is a template
+  ansible.builtin.assert:
+    that: new_app_gh_resp.json.is_template | default(false) | bool
+    quiet: true
+    fail_msg: >-
+      {{ new_app_template_repo }} is not marked as a template repository:
+      GitHub > Settings > Template repository (or the repo does not exist, or gh cannot see it)
+
+- name: Preflight | this app's repository
+  ansible.builtin.include_tasks: gh.yml
+  vars:
+    new_app_gh:
+      args: ["repos/{{ new_app_repo }}"]
+      allow_missing: true
+
+# GitHub redirects the old name of a renamed repository: that name is free, so compare full_name.
+- name: Preflight | repository facts
+  ansible.builtin.set_fact:
+    new_app_repo_exists: "{{ new_app_gh_resp.json.full_name | default('') | lower == new_app_repo | lower }}"
+    new_app_repo_info: "{{ new_app_gh_resp.json }}"
+
+- name: Preflight | an existing repository comes from the template
+  ansible.builtin.assert:
+    that:
+      - (new_app_repo_info.template_repository | default({})).full_name | default('') == new_app_template_repo
+      - new_app_repo_info.default_branch | default('') == new_app_branch
+    quiet: true
+    fail_msg: >-
+      {{ new_app_repo }} exists but was not generated from {{ new_app_template_repo }}
+      (template: {{ (new_app_repo_info.template_repository | default({})).full_name | default('none') }},
+      default branch: {{ new_app_repo_info.default_branch | default('?') }}, expected {{ new_app_branch }}).
+      Rename or archive that repository, or choose another app name
+  when: new_app_repo_exists | bool
+
+# ---- Cloudflare ----
+- name: Preflight | Cloudflare zone
+  ansible.builtin.include_tasks: cloudflare.yml
+  vars:
+    new_app_cf_call:
+      path: "/zones?name={{ new_app_domain_zone }}"
+
+- name: Preflight | the zone is found
+  ansible.builtin.assert:
+    that: new_app_cf_resp.json.result | default([]) | length == 1
+    quiet: true
+    fail_msg: >-
+      Cloudflare zone {{ new_app_domain_zone }} not found with this token: check cloudflare_api_token
+      (needs Zone > DNS > Edit for that zone)
+
+- name: Preflight | remember the zone
+  ansible.builtin.set_fact:
+    new_app_zone_id: "{{ new_app_cf_resp.json.result[0].id }}"
+
+- name: Preflight | Cloudflare records of the app's name
+  ansible.builtin.include_tasks: cloudflare.yml
+  vars:
+    new_app_cf_call:
+      path: "/zones/{{ new_app_zone_id }}/dns_records?name={{ new_app_domain }}"
+
+- name: Preflight | only one A record may exist for the name
+  ansible.builtin.assert:
+    that:
+      - new_app_cf_resp.json.result | length <= 1
+      - new_app_cf_resp.json.result | map(attribute='type') | reject('equalto', 'A') | list | length == 0
+    quiet: true
+    fail_msg: >-
+      {{ new_app_domain }} already has {{ new_app_cf_resp.json.result | length }} DNS record(s)
+      ({{ new_app_cf_resp.json.result | map(attribute='type') | join(', ') }}); expected none or a single A record.
+      Remove the others in Cloudflare by hand: this command never deletes
+
+- name: Preflight | what to do with the DNS record
+  ansible.builtin.set_fact:
+    new_app_dns_record: "{{ new_app_cf_resp.json.result | first | default({}) }}"
+    new_app_dns_action: >-
+      {{ 'create' if new_app_cf_resp.json.result | length == 0
+      else 'none' if (new_app_cf_resp.json.result[0].content == ansible_host and new_app_cf_resp.json.result[0].proxied | bool)
+      else 'update' }}
+
+- name: Preflight | a differing A record must be ours to change
+  ansible.builtin.assert:
+    that: new_app_dns_record.comment | default('') == new_app_dns_comment
+    quiet: true
+    fail_msg: >-
+      {{ new_app_domain }} is an A record for {{ new_app_dns_record.content }} (proxied: {{ new_app_dns_record.proxied }}),
+      expected {{ ansible_host }} proxied, and it was not created by this command
+      (comment: '{{ new_app_dns_record.comment | default('') }}'). Fix it in Cloudflare by hand,
+      or set its comment to '{{ new_app_dns_comment }}' to let this command update it
+  when: new_app_dns_action == 'update'
+
+# ---- Coolify ----
+- name: Preflight | Coolify servers
+  ansible.builtin.include_tasks: coolify_api.yml
+  vars:
+    coolify_server_call:
+      path: /servers
+
+- name: Preflight | this app's Coolify server
+  ansible.builtin.set_fact:
+    new_app_servers: "{{ coolify_server_resp.json | selectattr('name', 'equalto', app_name) | list }}"
+  no_log: true
+
+- name: Preflight | exactly one Coolify server with this name
+  ansible.builtin.assert:
+    that: new_app_servers | length == 1
+    quiet: true
+    fail_msg: >-
+      Coolify has {{ new_app_servers | length }} servers named {{ app_name }}, expected 1:
+      run uv run ansible-playbook baseline.yml -l {{ app_name }} first (or remove duplicates in the panel)
+
+- name: Preflight | the server matches the inventory and is usable
+  ansible.builtin.assert:
+    that:
+      - new_app_servers[0].ip == ansible_host
+      - new_app_servers[0].settings.is_reachable | bool
+      - new_app_servers[0].settings.is_usable | bool
+    quiet: true
+    fail_msg: >-
+      Coolify server {{ app_name }} has address {{ new_app_servers[0].ip }} (inventory: {{ ansible_host }}),
+      reachable: {{ new_app_servers[0].settings.is_reachable }}, usable: {{ new_app_servers[0].settings.is_usable }}:
+      run uv run ansible-playbook baseline.yml -l {{ app_name }}
+
+- name: Preflight | remember the server
+  ansible.builtin.set_fact:
+    new_app_server_uuid: "{{ new_app_servers[0].uuid }}"
+
+- name: Preflight | resources on the server
+  ansible.builtin.include_tasks: coolify_api.yml
+  vars:
+    coolify_server_call:
+      path: "/servers/{{ new_app_server_uuid }}/resources"
+
+- name: Preflight | uuids on the server
+  ansible.builtin.set_fact:
+    new_app_server_resources: "{{ coolify_server_resp.json | map(attribute='uuid') | list }}"
+
+- name: Preflight | Coolify projects
+  ansible.builtin.include_tasks: coolify_api.yml
+  vars:
+    coolify_server_call:
+      path: /projects
+
+- name: Preflight | this app's project
+  ansible.builtin.set_fact:
+    new_app_projects: "{{ coolify_server_resp.json | selectattr('name', 'equalto', new_app_resource) | list }}"
+
+- name: Preflight | Coolify private keys
+  ansible.builtin.include_tasks: coolify_api.yml
+  vars:
+    coolify_server_call:
+      path: /security/keys
+
+- name: Preflight | this app's deploy key
+  ansible.builtin.set_fact:
+    new_app_keys: "{{ coolify_server_resp.json | selectattr('name', 'equalto', new_app_key_name) | list }}"
+  no_log: true
+
+- name: Preflight | Coolify applications
+  ansible.builtin.include_tasks: coolify_api.yml
+  vars:
+    coolify_server_call:
+      path: /applications
+
+- name: Preflight | this app's application and domain users
+  ansible.builtin.set_fact:
+    new_app_apps: "{{ coolify_server_resp.json | selectattr('name', 'equalto', new_app_resource) | list }}"
+    new_app_domain_users: >-
+      {{ coolify_server_resp.json | rejectattr('name', 'equalto', new_app_resource)
+      | selectattr('fqdn', 'defined') | selectattr('fqdn', 'string')
+      | selectattr('fqdn', 'search', '(^|,)(https?://)?' ~ (new_app_domain | regex_escape) ~ '(:[0-9]+)?(/[^,]*)?(,|$)')
+      | map(attribute='name') | list }}
+  no_log: true
+
+- name: Preflight | Coolify databases
+  ansible.builtin.include_tasks: coolify_api.yml
+  vars:
+    coolify_server_call:
+      path: /databases
+
+- name: Preflight | this app's database
+  ansible.builtin.set_fact:
+    new_app_dbs: "{{ coolify_server_resp.json | selectattr('name', 'equalto', new_app_db_resource) | list }}"
+  no_log: true
+
+- name: Preflight | at most one of each Coolify resource
+  ansible.builtin.assert:
+    that:
+      - new_app_projects | length <= 1
+      - new_app_keys | length <= 1
+      - new_app_apps | length <= 1
+      - new_app_dbs | length <= 1
+    quiet: true
+    fail_msg: >-
+      Coolify has duplicates for {{ app_name }} (projects {{ new_app_projects | length }}, keys {{ new_app_keys | length }},
+      applications {{ new_app_apps | length }}, databases {{ new_app_dbs | length }}): remove the extras in the panel
+
+- name: Preflight | the domain is not used by another application
+  ansible.builtin.assert:
+    that: new_app_domain_users | length == 0
+    quiet: true
+    fail_msg: >-
+      {{ new_app_domain }} is already used by the Coolify application(s) {{ new_app_domain_users | join(', ') }}:
+      delete that application in the panel first (the API token cannot delete)
+
+- name: Preflight | Coolify environment of an existing project
+  ansible.builtin.include_tasks: coolify_api.yml
+  vars:
+    coolify_server_call:
+      path: "/projects/{{ new_app_projects[0].uuid }}/{{ new_app_environment }}"
+  when: new_app_projects | length == 1
+
+- name: Preflight | uuids inside the project
+  ansible.builtin.set_fact:
+    new_app_env_uuids: >-
+      {{ ((coolify_server_resp.json.applications | default([])) + (coolify_server_resp.json.postgresqls | default([])))
+      | map(attribute='uuid') | list if new_app_projects | length == 1 else [] }}
+
+- name: Preflight | an existing application and database belong to this app
+  ansible.builtin.assert:
+    that:
+      - new_app_item.uuid in new_app_env_uuids
+      - new_app_item.uuid in new_app_server_resources
+    quiet: true
+    fail_msg: >-
+      Coolify resource {{ new_app_item.name }} ({{ new_app_item.uuid }}) is not inside project {{ new_app_resource }}
+      ({{ new_app_environment }}) on server {{ app_name }}: move or delete it in the panel, this command never does
+  loop: "{{ new_app_apps + new_app_dbs }}"
+  loop_control:
+    loop_var: new_app_item
+    label: "{{ new_app_item.name }}"
+
+- name: Preflight | an existing application matches repository and branch
+  ansible.builtin.assert:
+    that:
+      - new_app_apps[0].git_repository | default('') is search('(^|[:/])' ~ (new_app_repo | regex_escape) ~ '(\.git)?$')
+      - new_app_apps[0].git_branch | default('') == new_app_branch
+    quiet: true
+    fail_msg: >-
+      Coolify application {{ new_app_resource }} uses repository '{{ new_app_apps[0].git_repository | default('') }}',
+      branch '{{ new_app_apps[0].git_branch | default('') }}'; expected {{ new_app_repo }}, {{ new_app_branch }}.
+      Fix or delete the application in the panel
+  when: new_app_apps | length == 1
+
+- name: Preflight | remember what exists
+  ansible.builtin.set_fact:
+    new_app_project: "{{ new_app_projects | first | default({}) }}"
+    new_app_key: "{{ new_app_keys | first | default({}) }}"
+    new_app_app: "{{ new_app_apps | first | default({}) }}"
+    new_app_db: "{{ new_app_dbs | first | default({}) }}"
+  no_log: true

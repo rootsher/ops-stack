@@ -1,0 +1,7 @@
+---
+# One Coolify API call, through coolify_server's api.yml (token handling and no_log live there).
+# Input: coolify_server_call. Output: coolify_server_resp.
+- name: Coolify API | call
+  ansible.builtin.include_role:
+    name: coolify_server
+    tasks_from: api.yml

@@ -1,0 +1,32 @@
+---
+# Everything an external service is reached through is a variable, so tests can point it at fakes.
+new_app_template_repo: "{{ github_owner }}/app-template"
+new_app_branch: main
+new_app_domain_zone: example.com
+new_app_domain_suffix: "-app.{{ new_app_domain_zone }}"
+new_app_webhook_url: https://hooks.example.com/webhooks/source/github/events/manual
+# The address the finished app must answer on. Tests point it at a local fake.
+new_app_ready_url: "https://{{ new_app_domain }}/api/ready"
+new_app_panel_url: "{{ coolify_api_url | regex_replace('/api/v1$', '') }}"
+new_app_dns_comment: managed by ops-stack
+
+new_app_postgres_image: postgres:18.7-trixie
+new_app_postgres_user: app
+new_app_postgres_db: app
+
+# Coolify waits start_period, then polls up to retries times every interval seconds. The window
+# (30 + 36 * 5 = 210 s) must cover the migrator's database retries (up to about 70 s) and the
+# migrations that run at container start. The host is 127.0.0.1: the server listens on IPv4 only.
+new_app_health_start_period: 30
+new_app_health_interval: 5
+new_app_health_retries: 36
+new_app_health_timeout: 5
+
+# Polling: retries * delay seconds.
+new_app_db_retries: 60
+new_app_db_delay: 5
+new_app_deploy_retries: 120
+new_app_deploy_delay: 10
+# A new name needs a TLS certificate first, which can take a minute.
+new_app_ready_retries: 60
+new_app_ready_delay: 5
