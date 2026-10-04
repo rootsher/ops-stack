@@ -15,7 +15,7 @@
 - [X] T003 [US1] Endpointy `src/app/api/health/route.ts` i `src/app/api/ready/route.ts` według `contracts/app-contract.md`, testy w `app-template/tests/`
 - [X] T004 [US1] `app-template/Dockerfile`, `.dockerignore`, `compose.yaml` (baza lokalna) i `README.md`
 - [X] T005 [P] [US3] Wspólne CI w `.github/workflows/app-ci.yml`
-- [ ] T006 [US3] `app-template/.github/workflows/ci.yml`, utworzenie prywatnego repo `rootsher/app-template` jako szablonu, dostęp do workflow z `ops-stack`, zielony przebieg na gałęzi `issue-9`
+- [X] T006 [US3] `app-template/.github/workflows/ci.yml`, utworzenie prywatnego repo `rootsher/app-template` jako szablonu, dostęp do workflow z `ops-stack`, zielony przebieg na gałęzi `issue-9`
 
 ## Phase 2: Polecenie (US2)
 
