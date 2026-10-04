@@ -1,4 +1,4 @@
-# Shared CI for every app-* repo. Contract: specs/9-app-template/contracts/app-contract.md.
+# Shared CI for every app-* repo. Contract: APP_CONTRACT.md.
 # Callers use it with `uses: rootsher/ops-stack/.github/workflows/app-ci.yml@main`.
 name: app-ci
 

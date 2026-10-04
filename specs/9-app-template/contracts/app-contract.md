@@ -1,5 +1,7 @@
 # Contract: czego ops-stack oczekuje od apki
 
+Aktualna, pełna wersja: [APP_CONTRACT.md](../../../APP_CONTRACT.md).
+
 | Element | Wymaganie |
 |---|---|
 | Budowanie | `Dockerfile` w katalogu głównym, bez sekretów i bez bazy |
