@@ -93,6 +93,15 @@
 - name: GitHub | the keys already there
   ansible.builtin.set_fact:
     new_app_github_keys: "{{ new_app_gh_resp.json | map(attribute='key') | map('regex_replace', '^(\\S+\\s+\\S+).*$', '\\1') | list }}"
+    new_app_github_rw_keys: >-
+      {{ new_app_gh_resp.json | rejectattr('read_only') | map(attribute='key')
+      | map('regex_replace', '^(\S+\s+\S+).*$', '\1') | list }}
+
+- name: GitHub | the deploy key is read-only
+  ansible.builtin.assert:
+    that: new_app_public_key not in new_app_github_rw_keys
+    quiet: true
+    fail_msg: "The deploy key of {{ new_app_repo }} can write: delete it in GitHub > Settings > Deploy keys and run this again"
 
 - name: GitHub | add the deploy key (read-only)
   ansible.builtin.include_tasks: gh.yml
@@ -107,6 +116,30 @@
   when: new_app_public_key not in new_app_github_keys
 
 # ---- application ----
+# A new application gets a new webhook secret, so a hook left from a deleted application would be
+# rejected on every push. Inactive first: webhook.yml then repairs it even after an interruption.
+- name: GitHub | hooks left from an earlier application
+  ansible.builtin.include_tasks: gh.yml
+  vars:
+    new_app_gh:
+      args: ["repos/{{ new_app_repo }}/hooks"]
+  when: new_app_app | length == 0
+
+- name: GitHub | deactivate them until the secret matches again
+  ansible.builtin.include_tasks: gh.yml
+  vars:
+    new_app_gh:
+      args: ["repos/{{ new_app_repo }}/hooks/{{ new_app_old_hook.id }}", --method, PATCH]
+      write: true
+      body:
+        active: false
+  loop: >-
+    {{ new_app_gh_resp.json | selectattr('config.url', 'equalto', new_app_webhook_url) | selectattr('active') | list
+    if new_app_app | length == 0 else [] }}
+  loop_control:
+    loop_var: new_app_old_hook
+    label: "{{ new_app_old_hook.id }}"
+
 - name: Coolify | create the application
   ansible.builtin.include_tasks: coolify_api.yml
   vars:
@@ -191,7 +224,10 @@
 
 - name: Coolify | the database state
   ansible.builtin.set_fact:
-    new_app_db_started: "{{ coolify_server_resp.json.started_at | default(none) is not none }}"
+    new_app_db_up: "{{ 'running' in coolify_server_resp.json.status | default('') }}"
+    new_app_db_started: >-
+      {{ coolify_server_resp.json.started_at | default(none) is not none
+      or 'running' in coolify_server_resp.json.status | default('') }}
     new_app_db_running: "{{ 'running' in coolify_server_resp.json.status | default('') and 'unhealthy' not in coolify_server_resp.json.status | default('') }}"
 
 # The password cannot be read back, and it only takes effect before the first start, when
@@ -249,15 +285,17 @@
       no_log: true
 
 # ---- start the database, only now that DATABASE_URL is stored ----
+# /deploy and not /databases/<uuid>/start: only /deploy records started_at, which the check above needs.
 - name: Coolify | start the database
   ansible.builtin.include_tasks: coolify_api.yml
   vars:
     coolify_server_call:
       method: POST
-      path: "/databases/{{ new_app_db_uuid }}/start"
+      path: /deploy
       write: true
-      expect: [200, 201]
-  when: not new_app_db_running | bool
+      body:
+        uuid: "{{ new_app_db_uuid }}"
+  when: not new_app_db_up | bool
 
 - name: Coolify | wait until the database runs
   ansible.builtin.uri:

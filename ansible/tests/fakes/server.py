@@ -173,7 +173,7 @@ def coolify(m, p, body, query):
     if r:
         d = find(st["dbs"], r.group(1), "Database")
         if m == "GET":
-            if d.get("started_at") and d.get("polls", 0) == 0 and "starting" in d["status"]:
+            if d.get("polls", 0) == 0 and "starting" in d["status"]:
                 d["polls"] = 1
                 d["status"] = "running:healthy" if st["ctl"]["db_healthy"] else "running:unhealthy"
             return 200, pub(d, DB_HIDE)
@@ -184,12 +184,14 @@ def coolify(m, p, body, query):
         return 200, {"message": "Database updated."}
     r = re.fullmatch(r"/databases/([\w-]+)/start", p)
     if m == "POST" and r:
-        d = find(st["dbs"], r.group(1), "Database")
-        if not d.get("started_at"):
-            d["pw_effective"] = d["postgres_password"]
-        d.update(started_at="2026-10-08T10:00:00Z", status="starting:unhealthy", polls=0)
+        start_db(find(st["dbs"], r.group(1), "Database"))  # the real /start leaves started_at null
         return 200, {"message": "Database starting."}
     if p == "/deploy" and m == "POST":
+        db = next((x for x in st["dbs"] if isinstance(body, dict) and x["uuid"] == body.get("uuid")), None)
+        if db:
+            start_db(db)
+            db["started_at"] = db.get("started_at") or "2026-10-08T10:00:00Z"
+            return 200, {"deployments": [{"message": f"Database {db['name']} started.", "resource_uuid": db["uuid"], "deployment_uuid": None}]}
         a = find(st["apps"], body.get("uuid", ""), "Application") if isinstance(body, dict) else None
         x = {"deployment_uuid": uid(), "application_uuid": a["uuid"], "status": "queued", "polls": 0}
         st["deps"].append(x)
@@ -210,6 +212,11 @@ def coolify(m, p, body, query):
             d["status"] = st["ctl"]["deploy_result"]
         return 200, pub(d, ("polls",))
     raise Err(404, {"message": "Not found."})
+
+
+def start_db(d):
+    d.setdefault("pw_effective", d["postgres_password"])  # only the first start initialises the data directory
+    d.update(status="starting:unhealthy", polls=0)
 
 
 def pw_check(body):
@@ -354,6 +361,7 @@ def gh_api(path, method, body):
     if not rest:
         if method != "GET":
             raise GhFail(404)
+        r = dict(r, temp_clone_token="dummyclonetoken")  # GitHub returns one for private repositories
         return pub(r, ("is_template",)) if full != "rootsher/app-template" else dict(r, is_template=st["ctl"]["gh_template"])
     keys = st["gh_keys"].setdefault(full, [])
     hooks = st["hooks"].setdefault(full, [])

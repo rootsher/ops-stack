@@ -79,16 +79,19 @@ def check(ip, once):
     ok(any(x["application_uuid"] == ap.get("uuid") and x["status"] == "finished" for x in S["deps"]), "no finished deployment")
     if once:
         L = [x for x in S["log"] if x["write"]]
+        for x in L:  # /deploy starts applications and databases: tell them apart
+            if x["path"] == "/deploy" and (x["body"] or {}).get("uuid") == db.get("uuid"):
+                x["path"] = "/deploy#db"
         def idx(svc, method, rx):
             return [i for i, x in enumerate(L) if x["svc"] == svc and x["method"] == method and re.fullmatch(rx, x["path"])]
         for what, svc, mth, rx in (("repo", "gh", "POST", "repos/rootsher/app-template/generate"), ("dns", "cf", "POST", "/zones/zone1/dns_records"),
                                    ("project", "coolify", "POST", "/projects"), ("key", "coolify", "POST", "/security/keys"),
                                    ("github key", "gh", "POST", f"repos/{repo}/keys"), ("app", "coolify", "POST", "/applications/private-deploy-key"),
                                    ("db", "coolify", "POST", "/databases/postgresql"), ("env", "coolify", "POST", r"/applications/[\w-]+/envs"),
-                                   ("db start", "coolify", "POST", r"/databases/[\w-]+/start"), ("hook", "gh", "POST", f"repos/{repo}/hooks"),
+                                   ("db start", "coolify", "POST", "/deploy#db"), ("hook", "gh", "POST", f"repos/{repo}/hooks"),
                                    ("deploy", "coolify", "POST", "/deploy")):
             ok(len(idx(svc, mth, rx)) == 1, f"{what} written {len(idx(svc, mth, rx))} times")
-        env_i, start_i = idx("coolify", "POST", r"/applications/[\w-]+/envs"), idx("coolify", "POST", r"/databases/[\w-]+/start")
+        env_i, start_i = idx("coolify", "POST", r"/applications/[\w-]+/envs"), idx("coolify", "POST", "/deploy#db")
         pw_i = idx("coolify", "PATCH", r"/databases/[\w-]+")
         ok(env_i and start_i and pw_i and max(env_i + pw_i) < min(start_i), "DATABASE_URL and password must be stored before the database starts")
         sec_i = [i for i in idx("coolify", "PATCH", r"/applications/[\w-]+") if "manual_webhook_secret_github" in (L[i]["body"] or {})]

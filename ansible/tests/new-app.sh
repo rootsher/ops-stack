@@ -121,7 +121,8 @@ sc_happy() { # US2.1: new app, all resources once; then the second run; then a s
   [[ $(J '[.argv[]|select(.[0]=="api")]|length') -gt 5 ]] || fail "gh fake was not used"
   # SC-003 / FR-009: second run
   local w0; w0="$(nwrites)"
-  ra second
+  ra second -vvv
+  grep -q dummyclonetoken "$OUTF" && fail "second run: GitHub's temporary clone token in the output" || pass "second run: GitHub's temporary clone token is not in -vvv output"
   [[ $RC -eq 0 && $(nwrites) -eq $w0 ]] && pass "second run: success, zero write requests" || fail "second run: zero writes" "rc=$RC $(lastl "$OUTF")"
   grep -qE 'alpha +: ok=[0-9]+ +changed=0 ' "$OUTF" && pass "second run: changed=0" || fail "second run: changed=0" "$(grep -E '^alpha +:' "$OUTF")"
   vpass "second run: state still complete, no duplicates"
@@ -186,6 +187,8 @@ s_unusable() { seed "{\"servers\":$(srvs alpha 192.0.2.10 true false)}"; }
 s_repo() { seedmod "{repos: (.repos + {\"rootsher/app-alpha\": $1})}"; }
 s_repo_plain() { s_repo '{"full_name":"rootsher/app-alpha","private":true,"default_branch":"main"}'; }
 s_repo_other() { s_repo '{"full_name":"rootsher/app-alpha","private":true,"default_branch":"main","template_repository":{"full_name":"someone/else"}}'; }
+s_repo_public() { s_repo '{"full_name":"rootsher/app-alpha","private":false,"default_branch":"main","template_repository":{"full_name":"rootsher/app-template"}}'; }
+s_app_otherdomain() { seed '{"projects":[{"uuid":"p-1","name":"app-alpha"}],"apps":[{"uuid":"a-1","name":"app-alpha","fqdn":"https://example.com","project_uuid":"p-1","server_uuid":"srv-alpha","git_repository":"git@github.com:rootsher/app-alpha.git","git_branch":"main"}]}'; }
 s_nottemplate() { ctl '{"gh_template":false}'; }
 s_tplinvisible() { ctl '{"gh_template_visible":false}'; }
 s_dns() { seedmod "{records: [$1]}"; }
@@ -236,6 +239,28 @@ sc_damaged() { # a finished app, then pieces go wrong
   done
 }
 
+sc_recreated() { # the operator deletes resources in the panel, then runs the command again
+  ra full
+  [[ $RC -eq 0 ]] || { fail "recreated: first run" "$(lastl "$OUTF")"; return; }
+  # the application is gone, the database runs, started_at is null (as after a start by other means)
+  seedmod '{apps: [], envs: {}, dbs: [.dbs[0] | .started_at=null]}'
+  local pw; pw="$(J '.dbs[0].postgres_password')"
+  ra app
+  dump
+  [[ $RC -ne 0 && "$(J '.dbs[0].postgres_password')" == "$pw" ]] && grep -q 'DATABASE_URL is missing' "$OUTF" \
+    && pass "application deleted, database running: refuses, password unchanged" || fail "application deleted, database running" "rc=$RC $(lastl "$OUTF")"
+  [[ $(J '.hooks["rootsher/app-alpha"][0].active') == false ]] && pass "application deleted: the old hook is inactive until its secret is renewed" || fail "application deleted: old hook still active"
+  # the operator restores DATABASE_URL by hand, as the message says
+  seedmod "{envs: {(.apps[0].uuid): [{uuid:\"e1\",key:\"DATABASE_URL\",value:(\"postgres://app:$pw@\" + .dbs[0].uuid + \":5432/app\"),is_runtime:true,is_buildtime:false}]}, dbs: [.dbs[0] | .started_at=\"x\"]}"
+  ra fixed
+  [[ $RC -eq 0 ]] && vpass "application deleted: after restoring DATABASE_URL the app is complete and the webhook secret matches" || fail "application deleted: rerun" "$(lastl "$OUTF")"
+  # the database is gone, DATABASE_URL is still there
+  seedmod '{dbs: []}'
+  local w0; w0="$(nwrites)"
+  ra nodb
+  [[ $RC -ne 0 && $(nwrites) -eq $w0 ]] && grep -q 'has DATABASE_URL' "$OUTF" && pass "database deleted, DATABASE_URL left: refuses with zero writes" || fail "database deleted" "rc=$RC $(lastl "$OUTF")"
+}
+
 sc_repair() { # webhook and repository deploy key damaged on GitHub
   ra full
   [[ $RC -eq 0 ]] || { fail "repair: first run" "$(lastl "$OUTF")"; return; }
@@ -277,7 +302,7 @@ sc_deployfail() { # first deployment fails: command fails, points at the logs; a
 
 sc_notready() { ctl '{"ready":503}'; ra r; [[ $RC -ne 0 ]] && pass "app address not answering: command fails (FR-008)" || fail "not ready must fail" "rc=0"; }
 sc_dbsick() { ctl '{"db_healthy":false}'; ra r; dump
-  [[ $RC -ne 0 && $(J '[.log[]|select(.path=="/deploy")]|length') -eq 0 ]] && pass "database never healthy: command fails and nothing is deployed" || fail "unhealthy database" "rc=$RC $(lastl "$OUTF")"; }
+  [[ $RC -ne 0 && $(J '.deps|length') -eq 0 ]] && pass "database never healthy: command fails and nothing is deployed" || fail "unhealthy database" "rc=$RC $(lastl "$OUTF")"; }
 sc_validname() { # boundaries of the name rule
   APPS="{\"$1\":{\"ip\":\"192.0.2.10\"}}"; seed "{\"servers\":$(srvs "$1")}"; APP="$1"
   ra r; [[ $RC -eq 0 ]] && vpass "valid name '${1:0:10}...' (${#1} chars) is accepted and complete" || fail "valid name ${#1} chars accepted" "$(lastl "$OUTF")"
@@ -287,6 +312,7 @@ sc_validname() { # boundaries of the name rule
 scen happy sc_happy
 scen adopt sc_adopt
 scen damaged sc_damaged
+scen recreated sc_recreated
 scen repair sc_repair
 scen renamed sc_renamed
 scen deployfail sc_deployfail
@@ -305,6 +331,8 @@ rf r-unreach "refuse: Coolify server unreachable" "alpha" s_unreachable
 rf r-unusable "refuse: Coolify server not usable" "alpha" s_unusable
 rf r-repo1 "refuse: existing repo not generated from the template" "app-alpha" s_repo_plain
 rf r-repo2 "refuse: existing repo generated from another template" "app-alpha" s_repo_other
+rf r-repo3 "refuse: existing repo is public" "private: False" s_repo_public
+rf r-app2 "refuse: existing Coolify application without this app's address" "add that domain" s_app_otherdomain
 rf r-tpl1 "refuse: app-template is not marked as a template" "template" s_nottemplate
 rf r-tpl2 "refuse: app-template not visible to gh" "template" s_tplinvisible
 rf r-dns1 "refuse: foreign A record (other IP, no comment)" "alpha-app" s_dns_foreign
