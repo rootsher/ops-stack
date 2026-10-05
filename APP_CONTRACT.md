@@ -17,6 +17,8 @@ samych ramach: jedna apka, jeden VPS, deploy po pushu do `main`. Framework i ję
 | Konfiguracja | tylko zmienne środowiskowe. Baza: `DATABASE_URL` w postaci `postgres://...`, PostgreSQL 18, bez TLS, w sieci wewnętrznej |
 | Start | najpierw migracje, potem serwer. Błąd migracji lub brak wymaganej zmiennej kończy proces kodem różnym od 0. Całość do ok. 3 minut |
 | Zatrzymanie | reaguje na `SIGTERM` (serwer uruchamiany przez `exec`) |
+| Sesje | ciasteczka z prefiksem `__Host-`, bez `Domain`; przy zmianach danych sprawdzany `Origin`. Wszystkie apki są pod `example.com`, więc dla przeglądarki to jedna witryna |
+| Zaufanie do adresu | ani IP Cloudflare, ani nagłówki `X-Forwarded-*` nie są dowodem tożsamości klienta |
 | Logi | na stdout/stderr, bez sekretów i danych osobowych: trafiają do Grafany bez filtrowania |
 
 Apka bez bazy też pasuje: ignoruje `DATABASE_URL`, a `/api/ready` zwraca 200. Pusta baza i tak powstanie.

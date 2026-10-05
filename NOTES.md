@@ -27,6 +27,14 @@ require `ops-stack` (and the machine it runs on) to be up, since Coolify lives t
 already-deployed app keeps running and keeps collecting telemetry/backups with `ops-stack`
 fully offline - you just can't ship a new version until it's back.
 
+## Where things are
+
+- `SETUP.md`: rebuild everything from zero, manual steps, what to back up, token expiry dates.
+- `APP_CONTRACT.md`: what an app must provide, and how to bring in an existing one.
+- `.github/workflows/app-ci.yml`: CI shared by every `app-*` repo through `@main`. A merge here changes CI in
+  all apps at once. It never blocks deploys.
+- `ansible/new-app.yml`: adds an app (repo from `rootsher/app-template`, DNS, Coolify, webhook, first deploy).
+
 ## Technology choices
 
 Decided in chat (2026-06-15); implementation progress is tracked in the issues below.

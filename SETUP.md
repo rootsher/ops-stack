@@ -15,6 +15,9 @@ Tych rzeczy nie ma w Git i skrypt ich nie odtworzy:
 | `~/.config/ops-stack/vault-pass`, `ansible/secrets.yml` | trzeba wygenerować nowe tokeny |
 | `~/.ssh/id_ed25519_vps` | Ansible nie zaloguje się na istniejące VPS-y |
 
+Te pliki razem dają roota na wszystkich VPS-ach, więc kopia musi być zaszyfrowana, a jej hasło trzymane
+osobno. Nigdy w Git ani na zwykłym dysku w chmurze.
+
 Utrata tych plików nie zatrzymuje działających apek. Blokuje wdrożenia i zarządzanie.
 
 **Uwaga:** gdy przepadną dane Coolify, nie uruchamiać `new-app.yml` dla istniejącej apki z danymi.
@@ -46,6 +49,8 @@ Utworzy nową, pustą bazę; stara zostanie na VPS, ale apka nie będzie z niej 
    gh api -X PATCH repos/rootsher/app-template -F is_template=true
    gh api -X PUT repos/rootsher/ops-stack/actions/permissions/access -f access_level=user
    ```
+   Od tej chwili workflow każdego własnego repo może czytać zatwierdzone pliki `ops-stack`. Sekretów nie
+   wolno więc tu zatwierdzać nawet w prywatnym repo.
 8. **Hetzner, ręcznie:** projekt i token API (Read & Write), wpisany jako `hcloud_token`.
    `terraform/terraform.tfvars` według `terraform.tfvars.example`.
 9. **Każda apka:**
@@ -56,6 +61,19 @@ Utworzy nową, pustą bazę; stara zostanie na VPS, ale apka nie będzie z niej 
    uv run ansible-playbook baseline.yml -l <nazwa>
    uv run ansible-playbook new-app.yml -l <nazwa>
    ```
+
+   Przerwany przebieg można po prostu powtórzyć. Gdy został zabity w trakcie, usunąć klucz z pamięci:
+   `rm -rf /dev/shm/new-app-*`.
+
+## Usunięcie lub odtworzenie VPS
+
+Rekord DNS wskazujący na oddany adres IP pozwala jego następnemu właścicielowi serwować treść pod naszą
+domeną. Dlatego rekord idzie pierwszy:
+
+- **Usunięcie apki:** 1) rekord `<nazwa>-app` w Cloudflare, 2) webhook i klucz deploy w repo, 3) projekt
+  `app-<nazwa>`, klucz i serwer w Coolify, 4) wpis w `terraform.tfvars` i `terraform apply`.
+- **Odtworzenie serwera** (`terraform apply -replace`): usunąć rekord przed `apply`, potem `baseline.yml` i
+  `new-app.yml`, które utworzy go z nowym adresem. Dane z bazy przepadają razem z serwerem.
 
 ## Tokeny
 
