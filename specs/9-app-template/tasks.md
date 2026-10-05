@@ -27,7 +27,7 @@
 - [X] T008 [US2] Repo z szablonu i rekord DNS w `ansible/roles/new_app/tasks/github.yml` i `dns.yml`
 - [X] T009 [US2] Klucz deploy, aplikacja, baza, `DATABASE_URL` i webhook w `ansible/roles/new_app/tasks/coolify.yml` i `webhook.yml`
 - [X] T010 [US2] Pierwszy deploy i sprawdzenie publicznego adresu w `ansible/roles/new_app/tasks/deploy.yml`
-- [ ] T011 [US2] Przypadki na atrapach GitHuba, Cloudflare i Coolify w `ansible/tests/`: nowa apka, drugi przebieg bez zmian, wznowienie, odmowy, brak sekretów w wyjściu
+- [X] T011 [US2] Przypadki na atrapach GitHuba, Cloudflare i Coolify w `ansible/tests/`: nowa apka, drugi przebieg bez zmian, wznowienie, odmowy, brak sekretów w wyjściu
 
 ## Phase 3: `app-demo` na szablonie (US4)
 
