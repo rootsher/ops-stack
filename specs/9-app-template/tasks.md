@@ -36,7 +36,7 @@
 **Test niezależny**: kroki 2-8 z `quickstart.md`.
 
 - [X] T012 [US4] Operator: token Cloudflare w `ansible/secrets.yml`
-- [ ] T013 [US4] Zmiana nazwy i archiwizacja starego `app-demo`; operator usuwa starą aplikację w Coolify
+- [X] T013 [US4] Zmiana nazwy i archiwizacja starego `app-demo`; operator usuwa starą aplikację w Coolify
 - [ ] T014 [US4] `new-app.yml -l demo` i weryfikacja według `specs/9-app-template/quickstart.md`, z pomiarem pamięci przy budowaniu
 
 ## Phase 4: Dokumentacja i przegląd
