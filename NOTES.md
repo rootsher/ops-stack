@@ -27,6 +27,14 @@ require `ops-stack` (and the machine it runs on) to be up, since Coolify lives t
 already-deployed app keeps running and keeps collecting telemetry/backups with `ops-stack`
 fully offline - you just can't ship a new version until it's back.
 
+## Where things are
+
+- `SETUP.md`: rebuild everything from zero, manual steps, what to back up, token expiry dates.
+- `APP_CONTRACT.md`: what an app must provide, and how to bring in an existing one.
+- `.github/workflows/app-ci.yml`: CI shared by every `app-*` repo through `@main`. A merge here changes CI in
+  all apps at once. It never blocks deploys.
+- `ansible/new-app.yml`: adds an app (repo from `rootsher/app-template`, DNS, Coolify, webhook, first deploy).
+
 ## Technology choices
 
 Decided in chat (2026-06-15); implementation progress is tracked in the issues below.
@@ -88,7 +96,10 @@ running end-to-end (provisioned, deployable, observed, backed up), in dependency
 #3 depends on #1 and #2 (needs a VPS, and registers into Coolify). #5 is delivered in the same
 PR as #3 (`ansible/` plus `grafana/app-dashboard.json`). #4 depends on #3 (it needs a real
 app/database running to back up). The #3/#5 code is verified live on `demo` (2026-10-08)
-and waits for the merge of PR #10.
+and merged in PR #10.
+
+Issue #9 (`rootsher/app-template`, shared CI, `ansible/new-app.yml`) is verified live on `demo`
+(2026-10-08): `app-demo` now runs on the template with a Postgres database. Next is #4 (backups).
 
 Deliberately deferred, not in scope yet: Cloudflare Access on the tunnel, Authenticated Origin Pulls, WAF rules beyond Cloudflare's managed defaults,
 per-app alerting, automated backup audits/restore-drills. Revisit once the above five are

@@ -1,0 +1,327 @@
+---
+# Order matters for resuming after an interruption: every step can be repeated, and each one
+# only starts from what the previous ones left behind.
+
+# ---- project ----
+- name: Coolify | create the project
+  ansible.builtin.include_tasks: coolify_api.yml
+  vars:
+    coolify_server_call:
+      method: POST
+      path: /projects
+      write: true
+      expect: [200, 201]
+      body:
+        name: "{{ new_app_resource }}"
+        description: Managed by ops-stack Ansible
+  when: new_app_project | length == 0
+
+- name: Coolify | remember the project
+  ansible.builtin.set_fact:
+    new_app_project_uuid: "{{ coolify_server_resp.json.uuid if new_app_project | length == 0 else new_app_project.uuid }}"
+
+# ---- deploy key: Coolify first, then GitHub from Coolify's public key ----
+# A fact that does not change inside the block: the block's condition also guards the cleanup.
+- name: Coolify | is the deploy key missing
+  ansible.builtin.set_fact:
+    new_app_key_missing: "{{ new_app_key | length == 0 }}"
+
+- name: Coolify | create the deploy key
+  when: new_app_key_missing | bool
+  block:
+    - name: Coolify | private temp directory in RAM
+      ansible.builtin.tempfile:
+        state: directory
+        path: /dev/shm
+        prefix: new-app-
+      register: new_app_keydir
+
+    - name: Coolify | generate the key pair
+      ansible.builtin.command:
+        argv: [ssh-keygen, -q, -t, ed25519, -N, "", -C, "{{ new_app_key_name }}", -f, "{{ new_app_keydir.path }}/key"]
+      changed_when: true
+
+    - name: Coolify | read the private key
+      ansible.builtin.slurp:
+        src: "{{ new_app_keydir.path }}/key"
+      register: new_app_private_key
+      no_log: true
+
+    - name: Coolify | store the key in Coolify
+      ansible.builtin.include_tasks: coolify_api.yml
+      vars:
+        coolify_server_call:
+          method: POST
+          path: /security/keys
+          write: true
+          expect: [200, 201]
+          body:
+            name: "{{ new_app_key_name }}"
+            description: Deploy key of {{ new_app_resource }}, managed by ops-stack
+            private_key: "{{ new_app_private_key.content | b64decode }}"
+
+    - name: Coolify | remember the new key
+      ansible.builtin.set_fact:
+        new_app_key: "{{ {'uuid': coolify_server_resp.json.uuid} }}"
+  always:
+    - name: Coolify | delete the key files
+      ansible.builtin.file:
+        path: "{{ new_app_keydir.path }}"
+        state: absent
+      when: new_app_keydir.path | default('') | length > 0
+    - name: Coolify | forget the private key
+      ansible.builtin.set_fact:
+        new_app_private_key: ""
+      no_log: true
+
+- name: Coolify | read the public key
+  ansible.builtin.include_tasks: coolify_api.yml
+  vars:
+    coolify_server_call:
+      path: "/security/keys/{{ new_app_key.uuid }}"
+
+- name: Coolify | public key words
+  ansible.builtin.set_fact:
+    new_app_public_key: "{{ coolify_server_resp.json.public_key.split()[0:2] | join(' ') }}"
+
+- name: GitHub | deploy keys of the repository
+  ansible.builtin.include_tasks: gh.yml
+  vars:
+    new_app_gh:
+      args: ["repos/{{ new_app_repo }}/keys"]
+
+- name: GitHub | the keys already there
+  ansible.builtin.set_fact:
+    new_app_github_keys: "{{ new_app_gh_resp.json | map(attribute='key') | map('regex_replace', '^(\\S+\\s+\\S+).*$', '\\1') | list }}"
+    new_app_github_rw_keys: >-
+      {{ new_app_gh_resp.json | rejectattr('read_only') | map(attribute='key')
+      | map('regex_replace', '^(\S+\s+\S+).*$', '\1') | list }}
+
+- name: GitHub | the deploy key is read-only
+  ansible.builtin.assert:
+    that: new_app_public_key not in new_app_github_rw_keys
+    quiet: true
+    fail_msg: "The deploy key of {{ new_app_repo }} can write: delete it in GitHub > Settings > Deploy keys and run this again"
+
+- name: GitHub | add the deploy key (read-only)
+  ansible.builtin.include_tasks: gh.yml
+  vars:
+    new_app_gh:
+      args: ["repos/{{ new_app_repo }}/keys", --method, POST]
+      write: true
+      body:
+        title: coolify
+        key: "{{ new_app_public_key }}"
+        read_only: true
+  when: new_app_public_key not in new_app_github_keys
+
+# ---- application ----
+# A new application gets a new webhook secret, so a hook left from a deleted application would be
+# rejected on every push. Inactive first: webhook.yml then repairs it even after an interruption.
+- name: GitHub | hooks left from an earlier application
+  ansible.builtin.include_tasks: gh.yml
+  vars:
+    new_app_gh:
+      args: ["repos/{{ new_app_repo }}/hooks"]
+  when: new_app_app | length == 0
+
+- name: GitHub | deactivate them until the secret matches again
+  ansible.builtin.include_tasks: gh.yml
+  vars:
+    new_app_gh:
+      args: ["repos/{{ new_app_repo }}/hooks/{{ new_app_old_hook.id }}", --method, PATCH]
+      write: true
+      body:
+        active: false
+  loop: >-
+    {{ new_app_gh_resp.json | selectattr('config.url', 'equalto', new_app_webhook_url) | selectattr('active') | list
+    if new_app_app | length == 0 else [] }}
+  loop_control:
+    loop_var: new_app_old_hook
+    label: "{{ new_app_old_hook.id }}"
+
+- name: Coolify | create the application
+  ansible.builtin.include_tasks: coolify_api.yml
+  vars:
+    coolify_server_call:
+      method: POST
+      path: /applications/private-deploy-key
+      write: true
+      expect: [200, 201]
+      body:
+        project_uuid: "{{ new_app_project_uuid }}"
+        environment_name: "{{ new_app_environment }}"
+        server_uuid: "{{ new_app_server_uuid }}"
+        private_key_uuid: "{{ new_app_key.uuid }}"
+        git_repository: "git@github.com:{{ new_app_repo }}.git"
+        git_branch: "{{ new_app_branch }}"
+        build_pack: dockerfile
+        ports_exposes: "3000"
+        domains: "https://{{ new_app_domain }}"
+        name: "{{ new_app_resource }}"
+        is_auto_deploy_enabled: true
+        instant_deploy: false
+        autogenerate_domain: false
+        health_check_enabled: true
+        health_check_type: http
+        health_check_scheme: http
+        health_check_method: GET
+        health_check_path: /api/health
+        health_check_host: 127.0.0.1
+        health_check_port: 3000
+        health_check_return_code: 200
+        health_check_start_period: "{{ new_app_health_start_period | int }}"
+        health_check_interval: "{{ new_app_health_interval | int }}"
+        health_check_retries: "{{ new_app_health_retries | int }}"
+        health_check_timeout: "{{ new_app_health_timeout | int }}"
+  when: new_app_app | length == 0
+
+- name: Coolify | remember the application
+  ansible.builtin.set_fact:
+    new_app_app_uuid: "{{ coolify_server_resp.json.uuid if new_app_app | length == 0 else new_app_app.uuid }}"
+
+# ---- database ----
+- name: Coolify | create the database
+  ansible.builtin.include_tasks: coolify_api.yml
+  vars:
+    coolify_server_call:
+      method: POST
+      path: /databases/postgresql
+      write: true
+      expect: [200, 201]
+      body:
+        project_uuid: "{{ new_app_project_uuid }}"
+        environment_name: "{{ new_app_environment }}"
+        server_uuid: "{{ new_app_server_uuid }}"
+        name: "{{ new_app_db_resource }}"
+        image: "{{ new_app_postgres_image }}"
+        postgres_user: "{{ new_app_postgres_user }}"
+        postgres_db: "{{ new_app_postgres_db }}"
+        is_public: false
+        instant_deploy: false
+  when: new_app_db | length == 0
+
+- name: Coolify | remember the database
+  ansible.builtin.set_fact:
+    new_app_db_uuid: "{{ coolify_server_resp.json.uuid if new_app_db | length == 0 else new_app_db.uuid }}"
+
+# ---- DATABASE_URL ----
+- name: Coolify | environment variables of the application
+  ansible.builtin.include_tasks: coolify_api.yml
+  vars:
+    coolify_server_call:
+      path: "/applications/{{ new_app_app_uuid }}/envs"
+
+- name: Coolify | is DATABASE_URL there
+  ansible.builtin.set_fact:
+    new_app_has_url: "{{ 'DATABASE_URL' in (coolify_server_resp.json | map(attribute='key') | list) }}"
+
+- name: Coolify | state of the database
+  ansible.builtin.include_tasks: coolify_api.yml
+  vars:
+    coolify_server_call:
+      path: "/databases/{{ new_app_db_uuid }}"
+
+- name: Coolify | the database state
+  ansible.builtin.set_fact:
+    new_app_db_up: "{{ 'running' in coolify_server_resp.json.status | default('') }}"
+    new_app_db_started: >-
+      {{ coolify_server_resp.json.started_at | default(none) is not none
+      or 'running' in coolify_server_resp.json.status | default('') }}
+    new_app_db_running: "{{ 'running' in coolify_server_resp.json.status | default('') and 'unhealthy' not in coolify_server_resp.json.status | default('') }}"
+
+# The password cannot be read back, and it only takes effect before the first start, when
+# Postgres initialises its data directory. After that DATABASE_URL cannot be rebuilt.
+- name: Coolify | DATABASE_URL is missing and the database already ran
+  ansible.builtin.assert:
+    that: not new_app_db_started | bool
+    quiet: true
+    fail_msg: >-
+      DATABASE_URL is missing on {{ new_app_resource }}, but database {{ new_app_db_resource }} was already started, so its
+      password is fixed and cannot be read back with this token. Add DATABASE_URL by hand in the panel
+      (application > Environment Variables, runtime only): {{ new_app_panel_url }}
+  when: not new_app_has_url | bool
+
+- name: Coolify | set a fresh database password and store DATABASE_URL
+  when: not new_app_has_url | bool
+  block:
+    - name: Coolify | draw the password
+      ansible.builtin.set_fact:
+        new_app_db_password: "{{ lookup('ansible.builtin.password', '/dev/null length=48 chars=ascii_letters,digits') }}"
+      no_log: true
+
+    - name: Coolify | set the database password
+      ansible.builtin.include_tasks: coolify_api.yml
+      vars:
+        coolify_server_call:
+          method: PATCH
+          path: "/databases/{{ new_app_db_uuid }}"
+          write: true
+          expect: [200, 201]
+          body:
+            postgres_password: "{{ new_app_db_password }}"
+      no_log: true
+
+    - name: Coolify | store DATABASE_URL (runtime only)
+      ansible.builtin.include_tasks: coolify_api.yml
+      vars:
+        coolify_server_call:
+          method: POST
+          path: "/applications/{{ new_app_app_uuid }}/envs"
+          write: true
+          expect: [200, 201]
+          body:
+            key: DATABASE_URL
+            value: "postgres://{{ new_app_postgres_user }}:{{ new_app_db_password }}@{{ new_app_db_uuid }}:5432/{{ new_app_postgres_db }}"
+            is_literal: true
+            is_runtime: true
+            is_buildtime: false
+            is_shown_once: false
+      no_log: true
+  always:
+    - name: Coolify | forget the password
+      ansible.builtin.set_fact:
+        new_app_db_password: ""
+      no_log: true
+
+# ---- start the database, only now that DATABASE_URL is stored ----
+# /deploy and not /databases/<uuid>/start: only /deploy records started_at, which the check above needs.
+- name: Coolify | start the database
+  ansible.builtin.include_tasks: coolify_api.yml
+  vars:
+    coolify_server_call:
+      method: POST
+      path: /deploy
+      write: true
+      body:
+        uuid: "{{ new_app_db_uuid }}"
+  when: not new_app_db_up | bool
+
+- name: Coolify | wait until the database runs
+  ansible.builtin.uri:
+    url: "{{ coolify_api_url }}/databases/{{ new_app_db_uuid }}"
+    headers:
+      Authorization: "Bearer {{ coolify_api_token }}"
+    return_content: true
+  register: new_app_db_poll
+  until: >-
+    new_app_db_poll.status == 200 and 'running' in new_app_db_poll.json.status | default('')
+    and 'unhealthy' not in new_app_db_poll.json.status | default('')
+  retries: "{{ new_app_db_retries }}"
+  delay: "{{ new_app_db_delay }}"
+  changed_when: false
+  failed_when: false
+  no_log: true
+  when: not new_app_db_running | bool
+
+- name: Coolify | the database runs
+  ansible.builtin.assert:
+    that: >-
+      new_app_db_poll.status | default(200) == 200
+      and 'running' in new_app_db_poll.json.status | default('running')
+      and 'unhealthy' not in new_app_db_poll.json.status | default('')
+    quiet: true
+    fail_msg: >-
+      Database {{ new_app_db_resource }} is not running (HTTP {{ new_app_db_poll.status | default('?') }},
+      status {{ (new_app_db_poll.json | default({})).status | default('unknown') }}); see the panel: {{ new_app_panel_url }}
+  when: not new_app_db_running | bool

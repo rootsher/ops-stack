@@ -1,0 +1,26 @@
+---
+# One `gh api` call. Input: new_app_gh {args, body, write, allow_missing}. A body goes through
+# stdin only (never argv), so secrets stay out of the process list.
+# Output: new_app_gh_resp {json, missing}. A 404 is only accepted with allow_missing.
+- name: "GitHub | gh api {{ new_app_gh.args | first }}"
+  ansible.builtin.command:
+    argv: "{{ ['gh', 'api'] + new_app_gh.args + (['--input', '-'] if new_app_gh.body is defined else []) }}"
+    stdin: "{{ new_app_gh.body | to_json if new_app_gh.body is defined else omit }}"
+    expand_argument_vars: false
+  register: new_app_gh_raw
+  changed_when: new_app_gh.write | default(false)
+  failed_when: false
+  no_log: true
+
+- name: "GitHub | answered as expected for {{ new_app_gh.args | first }}"
+  ansible.builtin.assert:
+    that: new_app_gh_raw.rc == 0 or (new_app_gh.allow_missing | default(false) and 'HTTP 404' in new_app_gh_raw.stderr)
+    quiet: true
+    fail_msg: "gh api {{ new_app_gh.args | first }} failed (exit {{ new_app_gh_raw.rc }}): {{ new_app_gh_raw.stderr | default('') | trim }}"
+
+- name: GitHub | keep the answer
+  ansible.builtin.set_fact:
+    new_app_gh_resp:
+      missing: "{{ new_app_gh_raw.rc != 0 }}"
+      json: "{{ (new_app_gh_raw.stdout | from_json) if new_app_gh_raw.rc == 0 and new_app_gh_raw.stdout | trim | length > 0 else {} }}"
+  no_log: true

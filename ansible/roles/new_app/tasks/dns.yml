@@ -1,0 +1,30 @@
+---
+- name: DNS | create the A record
+  ansible.builtin.include_tasks: cloudflare.yml
+  vars:
+    new_app_cf_call:
+      method: POST
+      path: "/zones/{{ new_app_zone_id }}/dns_records"
+      write: true
+      expect: [200, 201]
+      body:
+        type: A
+        name: "{{ new_app_domain }}"
+        content: "{{ ansible_host }}"
+        proxied: true
+        ttl: 1
+        comment: "{{ new_app_dns_comment }}"
+  when: new_app_dns_action == 'create'
+
+# The preflight already checked that this record carries our comment.
+- name: DNS | point the A record at the server and proxy it
+  ansible.builtin.include_tasks: cloudflare.yml
+  vars:
+    new_app_cf_call:
+      method: PATCH
+      path: "/zones/{{ new_app_zone_id }}/dns_records/{{ new_app_dns_record.id }}"
+      write: true
+      body:
+        content: "{{ ansible_host }}"
+        proxied: true
+  when: new_app_dns_action == 'update'

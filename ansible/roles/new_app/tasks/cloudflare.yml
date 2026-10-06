@@ -1,0 +1,32 @@
+---
+# One Cloudflare API call. Input: new_app_cf_call {method, path, body, expect, write}.
+# Output: new_app_cf_resp {status, json}. no_log keeps the token out of every output.
+- name: "Cloudflare API | call {{ new_app_cf_call.path }}"
+  ansible.builtin.uri:
+    url: "{{ cloudflare_api_url }}{{ new_app_cf_call.path }}"
+    method: "{{ new_app_cf_call.method | default('GET') }}"
+    headers:
+      Authorization: "Bearer {{ cloudflare_api_token }}"
+    body_format: json
+    body: "{{ new_app_cf_call.body | default(omit) }}"
+    return_content: true
+  register: new_app_cf_raw
+  changed_when: new_app_cf_call.write | default(false)
+  failed_when: false
+  no_log: true
+
+- name: "Cloudflare API | answered as expected for {{ new_app_cf_call.path }}"
+  ansible.builtin.assert:
+    that: new_app_cf_raw.status in (new_app_cf_call.expect | default([200]))
+    quiet: true
+    fail_msg: >-
+      Cloudflare API {{ new_app_cf_call.method | default('GET') }} {{ new_app_cf_call.path }} returned
+      {{ new_app_cf_raw.status }}:
+      {{ (new_app_cf_raw.json | default({})).errors | default([]) | map(attribute='message') | join('; ') | default('no message', true) }}
+
+- name: Cloudflare API | keep the answer
+  ansible.builtin.set_fact:
+    new_app_cf_resp:
+      status: "{{ new_app_cf_raw.status }}"
+      json: "{{ new_app_cf_raw.json | default({}) }}"
+  no_log: true

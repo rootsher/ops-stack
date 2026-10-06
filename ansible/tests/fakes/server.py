@@ -1,0 +1,534 @@
+#!/usr/bin/env python3
+"""Offline fakes for tests/new-app.sh: Coolify 4.7 API, Cloudflare DNS API, GitHub (behind the `gh`
+shim) and the app's ready URL, in one loopback server so there is one state and one write counter.
+
+Shapes follow Coolify 4.7.10 (app/Http/Controllers/Api): the token has only read, write, deploy,
+so secrets are never returned (webhook secrets, database passwords, private keys, env values), and
+unknown request fields are rejected with 422 like Coolify does (field lists in coolify-fields.json).
+Test-only endpoints: /__state /__ctl /__seed /__reset.
+usage: server.py PORT_FILE COOLIFY_TOKEN CLOUDFLARE_TOKEN TMPDIR
+"""
+import json, os, re, subprocess, sys, threading, uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, parse_qs
+
+PORT_FILE, CTOK, FTOK, TMPD = sys.argv[1:5]
+FIELDS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "coolify-fields.json")))
+LOCK = threading.RLock()
+PW_BAD = re.compile(r"[`$;|&<>\\'\"\s\x00-\x1f]")
+
+
+def uid():
+    return uuid.uuid4().hex[:16]
+
+
+def fresh():
+    srv = lambda n, ip: {"name": n, "uuid": "srv-" + n, "ip": ip, "reachable": True, "usable": True}
+    return {
+        "ctl": {"fail_at": 0, "mode": "before", "coolify_reject": 0, "cf_reject": 0, "gh_auth": True, "gh_template": True,
+                "gh_template_visible": True, "deploy_result": "finished", "db_healthy": True, "ready": 200, "zone": True},
+        "writes": 0, "log": [], "argv": [], "ready_hits": 0,
+        "servers": [srv("alpha", "192.0.2.10"), srv("beta", "192.0.2.11")],
+        "records": [], "repos": {"rootsher/app-template": {"full_name": "rootsher/app-template", "is_template": True,
+                                                             "private": False, "default_branch": "main"}},
+        "redirects": {}, "gh_keys": {}, "hooks": {},
+        "projects": [], "keys": [], "apps": [], "dbs": [], "envs": {}, "deps": [],
+    }
+
+
+S = fresh()
+
+
+class Err(Exception):
+    def __init__(self, code, body):
+        self.code, self.body = code, body
+
+
+def need_fields(body, allowed, required=()):
+    if not isinstance(body, dict):
+        raise Err(422, {"message": "Validation failed.", "errors": {"body": "invalid"}})
+    errs = {f: "This field is not allowed." for f in body if f not in allowed}
+    errs.update({f: "The field is required." for f in required if body.get(f) in (None, "")})
+    if errs:
+        raise Err(422, {"message": "Validation failed.", "errors": errs})
+
+
+def want_types(body, ints=(), bools=(), strs=()):
+    errs = {}
+    for f in ints:
+        if f in body and (isinstance(body[f], bool) or not isinstance(body[f], int)):
+            errs[f] = "must be an integer"
+    for f in bools:
+        if f in body and not isinstance(body[f], bool):
+            errs[f] = "must be true or false"
+    for f in strs:
+        if f in body and not isinstance(body[f], str):
+            errs[f] = "must be a string"
+    if errs:
+        raise Err(422, {"message": "Validation failed.", "errors": errs})
+
+
+def pub(o, hide=()):
+    return {k: v for k, v in o.items() if k not in hide and not k.startswith("_")}
+
+
+# ---------------------------------------------------------------- Coolify
+APP_HIDE = ("manual_webhook_secret_github", "private_key_id")
+DB_HIDE = ("postgres_password", "pw_effective", "internal_db_url", "external_db_url", "polls")
+
+
+def find(lst, u, what):
+    for x in lst:
+        if x["uuid"] == u:
+            return x
+    raise Err(404, {"message": what + " not found."})
+
+
+def coolify(m, p, body, query):
+    st = S
+    if st["ctl"]["coolify_reject"]:
+        raise Err(401, {"message": "Unauthenticated."})
+    if m == "GET" and p == "/servers":
+        return 200, [{"name": s["name"], "uuid": s["uuid"], "ip": s["ip"], "user": "root", "port": 22,
+                      "is_reachable": s["reachable"], "is_usable": s["usable"],
+                      "settings": {"is_reachable": s["reachable"], "is_usable": s["usable"]}} for s in st["servers"]]
+    r = re.fullmatch(r"/servers/([\w-]+)/resources", p)
+    if m == "GET" and r:
+        find([{"uuid": s["uuid"]} for s in st["servers"]], r.group(1), "Server")
+        return 200, [{"uuid": x["uuid"], "name": x["name"], "type": t, "status": x.get("status", "exited")}
+                     for t, l in (("application", st["apps"]), ("standalone-postgresql", st["dbs"]))
+                     for x in l if x["server_uuid"] == r.group(1)]
+    if p == "/projects":
+        if m == "GET":
+            return 200, [{"uuid": x["uuid"], "name": x["name"], "description": x.get("description")} for x in st["projects"]]
+        need_fields(body, FIELDS["project"], ["name"])
+        x = {"uuid": uid(), "name": body["name"], "description": body.get("description")}
+        st["projects"].append(x)
+        return 201, {"uuid": x["uuid"]}
+    r = re.fullmatch(r"/projects/([\w-]+)/([\w-]+)", p)
+    if m == "GET" and r:
+        find(st["projects"], r.group(1), "Project")
+        if r.group(2) != "production":
+            raise Err(404, {"message": "Environment not found."})
+        mine = lambda l: [{"uuid": x["uuid"], "name": x["name"]} for x in l if x["project_uuid"] == r.group(1)]
+        return 200, {"name": "production", "applications": mine(st["apps"]), "postgresqls": mine(st["dbs"])}
+    if p == "/security/keys":
+        if m == "GET":
+            return 200, [pub(k, ("private_key",)) for k in st["keys"]]
+        need_fields({}, [], [])
+        if not isinstance(body, dict) or not isinstance(body.get("private_key"), str) or not body.get("name"):
+            raise Err(422, {"message": "Validation failed.", "errors": {"private_key": "required"}})
+        if not body["private_key"].startswith("-----BEGIN"):
+            raise Err(422, {"message": "Invalid private key."})
+        kf = os.path.join(TMPD, "fake-key-" + uid())
+        with open(os.open(kf, os.O_WRONLY | os.O_CREAT, 0o600), "w") as f:
+            f.write(body["private_key"] if body["private_key"].endswith("\n") else body["private_key"] + "\n")
+        try:
+            out = subprocess.run(["ssh-keygen", "-y", "-f", kf], capture_output=True, text=True)
+        finally:
+            os.unlink(kf)
+        if out.returncode:
+            raise Err(422, {"message": "Invalid private key."})
+        x = {"uuid": uid(), "name": body["name"], "description": body.get("description"),
+             "public_key": out.stdout.strip() + " " + body["name"], "private_key": body["private_key"]}
+        st["keys"].append(x)
+        return 201, {"uuid": x["uuid"]}
+    r = re.fullmatch(r"/security/keys/([\w-]+)", p)
+    if m == "GET" and r:
+        return 200, pub(find(st["keys"], r.group(1), "Private Key"), ("private_key",))
+    if p == "/applications" and m == "GET":
+        return 200, [pub(a, APP_HIDE) for a in st["apps"]]
+    if p == "/applications/private-deploy-key" and m == "POST":
+        return 201, create_app(body)
+    r = re.fullmatch(r"/applications/([\w-]+)", p)
+    if m == "PATCH" and r:
+        a = find(st["apps"], r.group(1), "Application")
+        need_fields(body, FIELDS["app_update"])
+        check_app_types(body)
+        a.update(body)
+        return 200, {"uuid": a["uuid"]}
+    r = re.fullmatch(r"/applications/([\w-]+)/envs", p)
+    if r:
+        a = find(st["apps"], r.group(1), "Application")
+        envs = st["envs"].setdefault(a["uuid"], [])
+        if m == "GET":
+            return 200, [pub(e, ("value", "real_value")) for e in envs]
+        need_fields(body, FIELDS["app_env"], ["key"])
+        want_types(body, bools=["is_preview", "is_literal", "is_multiline", "is_shown_once", "is_runtime", "is_buildtime"],
+                   strs=["key", "value"])
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", body["key"]):
+            raise Err(422, {"message": "Validation failed.", "errors": {"key": "invalid"}})
+        if any(e["key"] == body["key"] and e.get("is_preview", False) == body.get("is_preview", False) for e in envs):
+            raise Err(409, {"message": "Environment variable already exists. Use PATCH request to update it."})
+        e = dict(body, uuid=uid())
+        e.setdefault("is_runtime", True)
+        e.setdefault("is_buildtime", True)
+        envs.append(e)
+        return 201, {"uuid": e["uuid"]}
+    if p == "/databases" and m == "GET":
+        return 200, [pub(d, DB_HIDE) for d in st["dbs"]]
+    if p == "/databases/postgresql" and m == "POST":
+        return 201, create_db(body)
+    r = re.fullmatch(r"/databases/([\w-]+)", p)
+    if r:
+        d = find(st["dbs"], r.group(1), "Database")
+        if m == "GET":
+            if d.get("polls", 0) == 0 and "starting" in d["status"]:
+                d["polls"] = 1
+                d["status"] = "running:healthy" if st["ctl"]["db_healthy"] else "running:unhealthy"
+            return 200, pub(d, DB_HIDE)
+        need_fields(body, FIELDS["pg_update"])
+        want_types(body, bools=["is_public", "instant_deploy"])
+        pw_check(body)
+        d.update(body)
+        return 200, {"message": "Database updated."}
+    r = re.fullmatch(r"/databases/([\w-]+)/start", p)
+    if m == "POST" and r:
+        start_db(find(st["dbs"], r.group(1), "Database"))  # the real /start leaves started_at null
+        return 200, {"message": "Database starting."}
+    if p == "/deploy" and m == "POST":
+        db = next((x for x in st["dbs"] if isinstance(body, dict) and x["uuid"] == body.get("uuid")), None)
+        if db:
+            start_db(db)
+            db["started_at"] = db.get("started_at") or "2026-10-08T10:00:00Z"
+            return 200, {"deployments": [{"message": f"Database {db['name']} started.", "resource_uuid": db["uuid"], "deployment_uuid": None}]}
+        a = find(st["apps"], body.get("uuid", ""), "Application") if isinstance(body, dict) else None
+        x = {"deployment_uuid": uid(), "application_uuid": a["uuid"], "status": "queued", "polls": 0}
+        st["deps"].append(x)
+        return 200, {"deployments": [{"message": f"Application {a['name']} deployment queued.",
+                                      "resource_uuid": a["uuid"], "deployment_uuid": x["deployment_uuid"]}]}
+    r = re.fullmatch(r"/deployments/applications/([\w-]+)", p)
+    if m == "GET" and r:
+        find(st["apps"], r.group(1), "Application")
+        l = [pub(d, ("polls",)) for d in reversed(st["deps"]) if d["application_uuid"] == r.group(1)]
+        return 200, {"count": len(l), "deployments": l[: int(query.get("take", ["10"])[0])]}
+    r = re.fullmatch(r"/deployments/([\w-]+)", p)
+    if m == "GET" and r:
+        d = find([dict(x, uuid=x["deployment_uuid"]) for x in st["deps"]], r.group(1), "Deployment")
+        d = next(x for x in st["deps"] if x["deployment_uuid"] == r.group(1))
+        if d["status"] == "queued":
+            d["status"] = "in_progress"
+        elif d["status"] == "in_progress":
+            d["status"] = st["ctl"]["deploy_result"]
+        return 200, pub(d, ("polls",))
+    raise Err(404, {"message": "Not found."})
+
+
+def start_db(d):
+    d.setdefault("pw_effective", d["postgres_password"])  # only the first start initialises the data directory
+    d.update(status="starting:unhealthy", polls=0)
+
+
+def pw_check(body):
+    pw = body.get("postgres_password")
+    if pw is not None and (not isinstance(pw, str) or not pw or len(pw) > 128 or PW_BAD.search(pw)):
+        raise Err(422, {"message": "Validation failed.", "errors": {"postgres_password": "unsafe characters"}})
+
+
+def check_app_types(b):
+    want_types(b, ints=["health_check_port", "health_check_return_code", "health_check_start_period", "health_check_interval",
+                        "health_check_retries", "health_check_timeout"],
+               bools=["is_auto_deploy_enabled", "instant_deploy", "health_check_enabled", "autogenerate_domain"],
+               strs=["name", "git_repository", "git_branch", "domains", "ports_exposes", "health_check_path",
+                     "health_check_host", "health_check_method", "health_check_scheme", "health_check_type",
+                     "manual_webhook_secret_github", "build_pack"])
+    if "build_pack" in b and b["build_pack"] not in ("nixpacks", "static", "dockerfile", "dockercompose"):
+        raise Err(422, {"message": "Validation failed.", "errors": {"build_pack": "invalid"}})
+    if "ports_exposes" in b and not re.fullmatch(r"\d+(,\d+)*", b["ports_exposes"]):
+        raise Err(422, {"message": "Validation failed.", "errors": {"ports_exposes": "invalid"}})
+
+
+def create_app(b):
+    st = S
+    need_fields(b, FIELDS["app_create"], ["project_uuid", "server_uuid", "private_key_uuid", "git_repository", "git_branch", "build_pack"])
+    check_app_types(b)
+    if not re.fullmatch(r"(git@[\w.-]+:[\w.-]+/[\w.-]+|https://\S+)", b["git_repository"]):
+        raise Err(422, {"message": "Validation failed.", "errors": {"git_repository": "invalid"}})
+    if not (b.get("environment_name") or b.get("environment_uuid")):
+        raise Err(422, {"message": "Validation failed.", "errors": {"environment_name": "required"}})
+    find(st["projects"], b["project_uuid"], "Project")
+    if b.get("environment_name", "production") != "production":
+        raise Err(404, {"message": "Environment not found."})
+    find([{"uuid": s["uuid"]} for s in st["servers"]], b["server_uuid"], "Server")
+    find(st["keys"], b["private_key_uuid"], "Private Key")
+    if b.get("domains"):
+        for a in st["apps"]:
+            if b["domains"] in (a.get("fqdn") or "").split(","):
+                raise Err(409, {"message": "Domain conflicts.", "warning": "used by " + a["name"]})
+    a = dict(b, uuid=uid(), fqdn=b.get("domains"), status="exited")
+    a.pop("domains", None)
+    st["apps"].append(a)
+    st["envs"][a["uuid"]] = []
+    if b.get("instant_deploy"):
+        st["deps"].append({"deployment_uuid": uid(), "application_uuid": a["uuid"], "status": "queued", "polls": 0})
+    return {"uuid": a["uuid"], "domains": a["fqdn"]}
+
+
+def create_db(b):
+    st = S
+    need_fields(b, FIELDS["pg_create"], ["server_uuid", "project_uuid"])
+    want_types(b, bools=["is_public", "instant_deploy"], strs=["name", "image", "postgres_user", "postgres_db"])
+    pw_check(b)
+    find(st["projects"], b["project_uuid"], "Project")
+    find([{"uuid": s["uuid"]} for s in st["servers"]], b["server_uuid"], "Server")
+    d = {k: v for k, v in b.items() if k not in ("environment_name", "tags")}
+    d.update(uuid=uid(), status="exited:unhealthy", started_at=None, polls=0, is_public=b.get("is_public", False))
+    d.setdefault("postgres_password", "generated-" + uid())
+    d.setdefault("postgres_user", "postgres")
+    d.setdefault("postgres_db", d["postgres_user"])
+    st["dbs"].append(d)
+    return {"uuid": d["uuid"]}
+
+
+# ---------------------------------------------------------------- Cloudflare
+def cloudflare(m, p, body, query):
+    st = S
+    if st["ctl"]["cf_reject"]:
+        raise Err(403, {"success": False, "errors": [{"code": 9109, "message": "Invalid access token"}], "result": None})
+    if m == "GET" and p == "/zones":
+        z = [{"id": "zone1", "name": "example.com"}] if st["ctl"]["zone"] else []
+        return 200, {"success": True, "errors": [], "result": [x for x in z if x["name"] == query.get("name", [""])[0]]}
+    r = re.fullmatch(r"/zones/zone1/dns_records(?:/([\w-]+))?", p)
+    if not r:
+        raise Err(404, {"success": False, "errors": [{"code": 7000, "message": "No route"}]})
+    rid = r.group(1)
+    allowed = ["type", "name", "content", "proxied", "ttl", "comment", "tags", "priority"]
+    if m == "GET" and not rid:
+        n = query.get("name", [None])[0]
+        return 200, {"success": True, "errors": [], "result": [x for x in st["records"] if n in (None, x["name"])]}
+    if m == "POST" and not rid:
+        need_fields(body, allowed, ["type", "name", "content"])
+        want_types(body, bools=["proxied"])
+        if not body["name"].endswith(".example.com"):
+            raise Err(400, {"success": False, "errors": [{"code": 9005, "message": "name outside zone"}]})
+        x = dict(body, id=uid(), proxied=body.get("proxied", False))
+        st["records"].append(x)
+        return 200, {"success": True, "errors": [], "result": x}
+    if m == "PATCH" and rid:
+        need_fields(body, allowed)
+        x = next((x for x in st["records"] if x["id"] == rid), None)
+        if not x:
+            raise Err(404, {"success": False, "errors": [{"code": 81044, "message": "Record does not exist"}]})
+        x.update(body)
+        return 200, {"success": True, "errors": [], "result": x}
+    raise Err(404, {"success": False, "errors": [{"code": 7000, "message": "No route"}]})
+
+
+# ---------------------------------------------------------------- GitHub (through the gh shim)
+class GhFail(Exception):
+    def __init__(self, code, msg=None):
+        self.code, self.msg = code, msg or {404: "Not Found", 422: "Validation Failed", 500: "Server Error"}.get(code, "Error")
+
+
+def repo_of(o, n, must=True):
+    k = f"{o}/{n}"
+    for name, r in S["repos"].items():
+        if name.lower() == k.lower():
+            return name, r
+    if not must:
+        return None, None
+    raise GhFail(404)
+
+
+def gh_api(path, method, body):
+    st = S
+    parts = path.split("/")
+    if parts[0] != "repos" or len(parts) < 3:
+        raise GhFail(404)
+    o, n, rest = parts[1], parts[2], parts[3:]
+    if (o, n) == ("rootsher", "app-template") and rest == ["generate"]:
+        if method != "POST":
+            raise GhFail(404)
+        need_gh(body, ["owner", "name", "description", "include_all_branches", "private"], ["name"])
+        if body.get("owner", "rootsher") != "rootsher":
+            raise GhFail(404)
+        if not st["ctl"]["gh_template"]:
+            raise GhFail(422, "not a template")
+        if repo_of("rootsher", body["name"], False)[0]:
+            raise GhFail(422, "name already exists on this account")
+        full = "rootsher/" + body["name"]
+        st["repos"][full] = {"full_name": full, "private": bool(body.get("private", False)), "default_branch": "main",
+                             "template_repository": {"full_name": "rootsher/app-template"}}
+        return st["repos"][full]
+    if (o, n) == ("rootsher", "app-template") and not st["ctl"]["gh_template_visible"]:
+        raise GhFail(404)
+    full, r = repo_of(o, n, False)
+    if not r:
+        red = st["redirects"].get(f"{o}/{n}".lower())
+        if red and not rest and method == "GET":
+            return st["repos"][red]  # GitHub follows the old name of a renamed repository
+        raise GhFail(404)
+    if not rest:
+        if method != "GET":
+            raise GhFail(404)
+        r = dict(r, temp_clone_token="dummyclonetoken")  # GitHub returns one for private repositories
+        return pub(r, ("is_template",)) if full != "rootsher/app-template" else dict(r, is_template=st["ctl"]["gh_template"])
+    keys = st["gh_keys"].setdefault(full, [])
+    hooks = st["hooks"].setdefault(full, [])
+    if rest == ["keys"]:
+        if method == "GET":
+            return keys
+        need_gh(body, ["title", "key", "read_only"], ["key"])
+        k = " ".join(body["key"].split()[:2])
+        if any(" ".join(x["key"].split()[:2]) == k for l in st["gh_keys"].values() for x in l):
+            raise GhFail(422, "key is already in use")
+        x = {"id": len(keys) + 1 + len(st["gh_keys"]) * 1000, "key": body["key"], "title": body.get("title", ""),
+             "read_only": bool(body.get("read_only", False))}
+        keys.append(x)
+        return x
+    if rest == ["hooks"] and method == "GET":
+        return [hook_view(h) for h in hooks]
+    if rest == ["hooks"] and method == "POST":
+        need_gh(body, ["name", "config", "events", "active"], ["config"])
+        if body.get("name", "web") != "web" or not (body["config"] or {}).get("url"):
+            raise GhFail(422)
+        need_gh(body["config"], ["url", "content_type", "secret", "insecure_ssl"])
+        h = {"id": 100 + sum(len(v) for v in st["hooks"].values()), "name": "web", "active": body.get("active", True),
+             "events": body.get("events", ["push"]), "config": dict(body["config"])}
+        hooks.append(h)
+        return hook_view(h)
+    if len(rest) == 2 and rest[0] == "hooks" and method == "PATCH":
+        h = next((h for h in hooks if str(h["id"]) == rest[1]), None)
+        if not h:
+            raise GhFail(404)
+        need_gh(body, ["config", "events", "active", "add_events", "remove_events"])
+        if "config" in body:
+            need_gh(body["config"], ["url", "content_type", "secret", "insecure_ssl"])
+            h["config"].update(body["config"])
+        h.update({k: v for k, v in body.items() if k in ("events", "active")})
+        return hook_view(h)
+    raise GhFail(404)
+
+
+def hook_view(h):
+    c = dict(h["config"])
+    if "secret" in c:
+        c["secret"] = "********"
+    return dict(h, config=c)
+
+
+def need_gh(body, allowed, required=()):
+    # GitHub ignores properties it does not know (only missing or malformed required ones give 422)
+    if not isinstance(body, dict) or any(body.get(k) in (None, "") for k in required):
+        raise GhFail(422)
+
+
+def gh(argv, stdin):
+    st = S
+    st["argv"].append(argv)
+    if argv[:2] == ["auth", "status"]:
+        return (0, "", "") if st["ctl"]["gh_auth"] else (1, "", "You are not logged into any GitHub hosts. To log in, run: gh auth login\n")
+    if len(argv) < 2 or argv[0] != "api":
+        return 2, "", "fake gh: unsupported command\n"
+    path, method, i, has_input = argv[1], None, 2, False
+    while i < len(argv):
+        if argv[i] == "--method" and i + 1 < len(argv):
+            method, i = argv[i + 1], i + 2
+        elif argv[i] == "--input" and i + 1 < len(argv) and argv[i + 1] == "-":
+            has_input, i = True, i + 2
+        else:
+            return 2, "", f"fake gh: unsupported flag {argv[i]}\n"
+    body = json.loads(stdin) if has_input and stdin.strip() else None
+    method = method or ("POST" if has_input else "GET")
+    write = method != "GET"
+    entry = {"svc": "gh", "method": method, "path": path, "body": body, "write": write}
+    st["log"].append(entry)
+    if write:
+        st["writes"] += 1
+        entry["n"] = st["writes"]
+        if st["ctl"]["fail_at"] == st["writes"] and st["ctl"]["mode"] == "before":
+            return 1, "", "gh: Server Error (HTTP 500)\n"
+    try:
+        out = gh_api(path, method, body)
+    except GhFail as e:
+        return 1, json.dumps({"message": e.msg}), f"gh: {e.msg} (HTTP {e.code})\n"
+    if write and st["ctl"]["fail_at"] == st["writes"] and st["ctl"]["mode"] == "after":
+        return 1, "", "gh: Server Error (HTTP 500)\n"
+    return 0, json.dumps(out), ""
+
+
+# ---------------------------------------------------------------- HTTP plumbing
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def reply(self, code, obj):
+        b = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+
+    def serve(self, m):
+        n = int(self.headers.get("Content-Length") or 0)
+        raw = self.rfile.read(n).decode() if n else ""
+        u = urlparse(self.path)
+        p, query = u.path, parse_qs(u.query)
+        with LOCK:
+            if p.startswith("/__"):
+                return self.reply(*control(p, raw))
+            if p == "/ready":
+                S["ready_hits"] += 1
+                return self.reply(S["ctl"]["ready"], {"status": "ok" if S["ctl"]["ready"] == 200 else "unavailable"})
+            if p == "/gh":
+                rq = json.loads(raw)
+                rc, out, err = gh(rq["argv"], rq.get("stdin", ""))
+                return self.reply(200, {"rc": rc, "stdout": out, "stderr": err})
+            svc, tok, fn, pre = (("coolify", CTOK, coolify, "/coolify/api/v1") if p.startswith("/coolify/")
+                                 else ("cf", FTOK, cloudflare, "/cf/client/v4"))
+            if not p.startswith(pre):
+                return self.reply(404, {"message": "Not found."})
+            p = p[len(pre):]
+            try:
+                body = json.loads(raw) if raw else {}
+            except ValueError:
+                return self.reply(400, {"message": "bad json"})
+            entry = {"svc": svc, "method": m, "path": p + (("?" + u.query) if u.query else ""), "body": body, "write": m != "GET"}
+            S["log"].append(entry)
+            if self.headers.get("Authorization") != "Bearer " + tok:
+                return self.reply(401 if svc == "coolify" else 403, {"message": "Unauthenticated.", "success": False,
+                                                                     "errors": [{"message": "Invalid access token"}]})
+            write = m != "GET"
+            if write:
+                S["writes"] += 1
+                entry["n"] = S["writes"]
+                if S["ctl"]["fail_at"] == S["writes"] and S["ctl"]["mode"] == "before":
+                    return self.reply(500, {"message": "injected failure"})
+            try:
+                code, obj = fn(m, p, body, query)
+            except Err as e:
+                return self.reply(e.code, e.body)
+            if write and S["ctl"]["fail_at"] == S["writes"] and S["ctl"]["mode"] == "after":
+                return self.reply(500, {"message": "injected failure after the change"})
+            return self.reply(code, obj)
+
+    def do_GET(self): self.serve("GET")
+    def do_POST(self): self.serve("POST")
+    def do_PATCH(self): self.serve("PATCH")
+    def do_PUT(self): self.serve("PUT")
+    def do_DELETE(self): self.serve("DELETE")
+
+
+def control(p, raw):
+    global S
+    if p == "/__state":
+        return 200, S
+    if p == "/__reset":
+        S = fresh()
+        return 200, {}
+    d = json.loads(raw or "{}")
+    if p == "/__ctl":
+        S["ctl"].update(d)
+    elif p == "/__seed":
+        S.update(d)
+    return 200, {}
+
+
+if __name__ == "__main__":
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+    srv.daemon_threads = True
+    with open(PORT_FILE + ".tmp", "w") as f:
+        f.write(str(srv.server_address[1]))
+    os.rename(PORT_FILE + ".tmp", PORT_FILE)
+    srv.serve_forever()

@@ -1,0 +1,10 @@
+feature: 9-app-template
+category: infrastructure
+mode: manual
+stage: handed-off
+approvals:
+  plan: approved
+issue: 9
+plan_approved_by: 4412263+rootsher@users.noreply.github.com
+plan_approved_at: 2026-10-08
+plan_approved_commit: 55f452f45bc8a5c6e60a20484e29b94ef46692207216d51abb5a139a798c4b77

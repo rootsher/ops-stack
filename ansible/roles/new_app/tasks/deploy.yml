@@ -1,0 +1,85 @@
+---
+- name: Deploy | deployments of the application
+  ansible.builtin.include_tasks: coolify_api.yml
+  vars:
+    coolify_server_call:
+      path: "/deployments/applications/{{ new_app_app_uuid }}?take=50"
+
+- name: Deploy | what is already there
+  ansible.builtin.set_fact:
+    new_app_deployments: "{{ coolify_server_resp.json.deployments | default([]) }}"
+
+- name: Deploy | finished and open deployments
+  ansible.builtin.set_fact:
+    new_app_deploy_done: >-
+      {{ new_app_deployments | selectattr('status', 'equalto', 'finished') | list | length > 0 }}
+    new_app_deploy_open: >-
+      {{ new_app_deployments | selectattr('status', 'in', ['queued', 'in_progress'])
+      | map(attribute='deployment_uuid') | list }}
+
+- name: Deploy | start the first deployment
+  ansible.builtin.include_tasks: coolify_api.yml
+  vars:
+    coolify_server_call:
+      method: POST
+      path: /deploy
+      write: true
+      body:
+        uuid: "{{ new_app_app_uuid }}"
+  when: not new_app_deploy_done | bool and new_app_deploy_open | length == 0
+
+- name: Deploy | the deployment to wait for
+  ansible.builtin.set_fact:
+    new_app_deployment_uuid: >-
+      {{ (new_app_deploy_open | first) if new_app_deploy_open | length > 0
+      else coolify_server_resp.json.deployments[0].deployment_uuid }}
+  when: not new_app_deploy_done | bool
+
+- name: Deploy | wait for the deployment to end
+  ansible.builtin.uri:
+    url: "{{ coolify_api_url }}/deployments/{{ new_app_deployment_uuid }}"
+    headers:
+      Authorization: "Bearer {{ coolify_api_token }}"
+    return_content: true
+  register: new_app_deploy_poll
+  until: >-
+    new_app_deploy_poll.status == 200
+    and new_app_deploy_poll.json.status | default('') in ['finished', 'failed', 'cancelled-by-user', 'skipped']
+  retries: "{{ new_app_deploy_retries }}"
+  delay: "{{ new_app_deploy_delay }}"
+  changed_when: false
+  failed_when: false
+  no_log: true
+  when: not new_app_deploy_done | bool
+
+- name: Deploy | the deployment finished
+  ansible.builtin.assert:
+    that:
+      - new_app_deploy_poll.status == 200
+      - new_app_deploy_poll.json.status == 'finished'
+    quiet: true
+    fail_msg: >-
+      Deployment {{ new_app_deployment_uuid }} of {{ new_app_resource }} did not finish (HTTP {{ new_app_deploy_poll.status }},
+      status {{ (new_app_deploy_poll.json | default({})).status | default('unknown') }}). Read its log in the panel:
+      {{ new_app_panel_url }} > project {{ new_app_resource }} > application > Deployments
+  when: not new_app_deploy_done | bool
+
+# TLS for a new name can take a minute, hence the long wait.
+- name: Deploy | the public address answers
+  ansible.builtin.uri:
+    url: "{{ new_app_ready_url }}"
+    return_content: false
+  register: new_app_ready_poll
+  until: new_app_ready_poll.status == 200
+  retries: "{{ new_app_ready_retries }}"
+  delay: "{{ new_app_ready_delay }}"
+  changed_when: false
+  failed_when: false
+
+- name: Deploy | the app is ready
+  ansible.builtin.assert:
+    that: new_app_ready_poll.status == 200
+    quiet: true
+    fail_msg: >-
+      {{ new_app_ready_url }} did not return 200 (last status {{ new_app_ready_poll.status }}). The deployment finished, so check
+      DNS, the Cloudflare proxy and the certificate, and the application's logs in {{ new_app_panel_url }}

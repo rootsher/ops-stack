@@ -216,5 +216,15 @@ if bad:
     sys.exit("; ".join(bad))
 PY
 
+# ---- 7. new-app.yml (own fakes for Coolify, Cloudflare and gh; see tests/new-app.sh) ----
+if [[ -x "$HERE/new-app.sh" ]]; then
+  ANSIBLE_DIR="$ADIR" "$HERE/new-app.sh" >"$TMP/new-app.out" 2>&1
+  na_rc=$?
+  grep -E '^(PASS|FAIL|SKIP)' "$TMP/new-app.out"
+  na_fail=$(grep -c '^FAIL' "$TMP/new-app.out")
+  [[ $na_rc -ne 0 && $na_fail -eq 0 ]] && { fail "new-app.sh" "exit $na_rc: $(last "$TMP/new-app.out")"; na_fail=0; }
+  FAILS=$((FAILS + na_fail))
+fi
+
 echo
 if [[ $FAILS -eq 0 ]]; then echo "ALL OFFLINE CHECKS PASSED"; else echo "$FAILS CHECK(S) FAILED"; exit 1; fi
