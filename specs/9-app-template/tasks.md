@@ -37,12 +37,12 @@
 
 - [X] T012 [US4] Operator: token Cloudflare w `ansible/secrets.yml`
 - [X] T013 [US4] Zmiana nazwy i archiwizacja starego `app-demo`; operator usuwa starą aplikację w Coolify
-- [ ] T014 [US4] `new-app.yml -l demo` i weryfikacja według `specs/9-app-template/quickstart.md`, z pomiarem pamięci przy budowaniu
+- [X] T014 [US4] `new-app.yml -l demo` i weryfikacja według `specs/9-app-template/quickstart.md`, z pomiarem pamięci przy budowaniu
 
 ## Phase 4: Dokumentacja i przegląd
 
-- [ ] T015 `SETUP.md`: odtworzenie całości od zera w jednym miejscu (kolejność, skrypty, kroki ręczne, uprawnienia i terminy tokenów); `ansible/NOTES.md`, `NOTES.md` i wyniki weryfikacji w `specs/9-app-template/quickstart.md`
-- [ ] T016 Przegląd kodu i bezpieczeństwa, poprawki
+- [X] T015 `SETUP.md`: odtworzenie całości od zera w jednym miejscu (kolejność, skrypty, kroki ręczne, uprawnienia i terminy tokenów); `ansible/NOTES.md`, `NOTES.md` i wyniki weryfikacji w `specs/9-app-template/quickstart.md`
+- [X] T016 Przegląd kodu i bezpieczeństwa, poprawki
 
 ## Zależności
 

@@ -96,7 +96,10 @@ running end-to-end (provisioned, deployable, observed, backed up), in dependency
 #3 depends on #1 and #2 (needs a VPS, and registers into Coolify). #5 is delivered in the same
 PR as #3 (`ansible/` plus `grafana/app-dashboard.json`). #4 depends on #3 (it needs a real
 app/database running to back up). The #3/#5 code is verified live on `demo` (2026-10-08)
-and waits for the merge of PR #10.
+and merged in PR #10.
+
+Issue #9 (`rootsher/app-template`, shared CI, `ansible/new-app.yml`) is verified live on `demo`
+(2026-10-08): `app-demo` now runs on the template with a Postgres database. Next is #4 (backups).
 
 Deliberately deferred, not in scope yet: Cloudflare Access on the tunnel, Authenticated Origin Pulls, WAF rules beyond Cloudflare's managed defaults,
 per-app alerting, automated backup audits/restore-drills. Revisit once the above five are
