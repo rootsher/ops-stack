@@ -5,20 +5,39 @@ reszta to komendy z repo. Szczegóły i sprawdzenie każdego etapu są w podanyc
 
 ## Co mieć w kopii zapasowej
 
-Tych rzeczy nie ma w Git i skrypt ich nie odtworzy:
+Tych rzeczy nie ma w Git. Ich utrata nie zatrzymuje działających apek, ale blokuje wdrożenia i zarządzanie.
 
-| Plik lub dane | Skutek utraty |
-|---|---|
-| `terraform/terraform.tfstate`, `terraform.tfvars` | Terraform nie zna istniejących serwerów i chce utworzyć nowe |
-| `coolify/.env` (głównie `APP_KEY`) i wolumeny Dockera Coolify | Coolify traci klucze, hasła baz i powiązania z serwerami |
-| `coolify/tunnel-credentials.json` | trzeba założyć tunel od nowa |
-| `~/.config/ops-stack/vault-pass`, `ansible/secrets.yml` | trzeba wygenerować nowe tokeny |
-| `~/.ssh/id_ed25519_vps` | Ansible nie zaloguje się na istniejące VPS-y |
+### W KeePassXC
 
-Te pliki razem dają roota na wszystkich VPS-ach, więc kopia musi być zaszyfrowana, a jej hasło trzymane
-osobno. Nigdy w Git ani na zwykłym dysku w chmurze.
+Plik jako załącznik: wpis -> Zaawansowane -> Załączniki.
 
-Utrata tych plików nie zatrzymuje działających apek. Blokuje wdrożenia i zarządzanie.
+| Wpis | Co zapisać | Kiedy podmienić | Skutek utraty |
+|---|---|---|---|
+| **Coolify `APP_KEY`** | wartość z `sudo grep ^APP_KEY= coolify/.env` (razem z `base64:`) | nigdy | zrzut bazy Coolify jest bezużyteczny |
+| **SSH do VPS-ów** | załącznik `~/.ssh/id_ed25519_vps` | po zmianie klucza | Ansible nie zaloguje się na istniejące VPS-y |
+| **Panel Coolify** | login, hasło, kody zapasowe 2FA | po zmianie | brak dostępu do panelu |
+| Hasło Ansible Vault | zawartość `~/.config/ops-stack/vault-pass` | po zmianie hasła | trzeba utworzyć nowe tokeny |
+| Tokeny Ansible | załącznik `ansible/secrets.yml` | po wymianie tokenu | trzeba utworzyć nowe tokeny |
+| Terraform | załączniki `terraform/terraform.tfvars` i `terraform.tfstate` | po każdym `terraform apply` | nowy token Hetznera i import serwerów do Terraform |
+| Tunel webhooków | załącznik `coolify/tunnel-credentials.json` | po założeniu nowego tunelu | trzeba założyć tunel od nowa |
+
+Pogrubione są najważniejsze. Niepotrzebne: `PUSHER_*`, `REDIS_PASSWORD`, `DB_PASSWORD` i `APP_ID` z `coolify/.env`
+(`init-env.sh` wygeneruje nowe).
+
+Plik `.kdbx` musi mieć kopię poza tym komputerem, a hasło główne trzeba pamiętać. Te dane razem dają roota na
+wszystkich VPS-ach, więc poza KeePassXC nie trzymać ich nigdzie otwartym tekstem.
+
+### Zrzut bazy Coolify
+
+Razem z `APP_KEY` pozwala odtworzyć panel. Do czasu #4 ręcznie, po dodaniu apki:
+
+```bash
+cd coolify
+(umask 077; sudo docker compose exec -T coolify-db pg_dump -U coolify -Fc coolify > ~/coolify-$(date +%F).dump)
+ls -lh ~/coolify-*.dump   # nie może mieć 0 bajtów
+```
+
+Plik przenieść poza ten komputer, np. jako załącznik w KeePassXC.
 
 **Uwaga:** gdy przepadną dane Coolify, nie uruchamiać `new-app.yml` dla istniejącej apki z danymi.
 Utworzy nową, pustą bazę; stara zostanie na VPS, ale apka nie będzie z niej korzystać.
