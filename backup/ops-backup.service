@@ -1,0 +1,14 @@
+[Unit]
+Description=Encrypted backup of ops-stack (Coolify database, keys, Terraform state)
+Wants=network-online.target
+After=network-online.target docker.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/ops-backup run
+# The PC may be offline or Coolify still starting.
+Restart=on-failure
+RestartSec=15min
+Nice=10
+PrivateTmp=yes

@@ -3,43 +3,43 @@
 Pełna kolejność: od pustego PC do działającej apki. **Ręcznie** oznacza krok w panelu lub z `sudo`;
 reszta to komendy z repo. Szczegóły i sprawdzenie każdego etapu są w podanych plikach `quickstart.md`.
 
-## Co mieć w kopii zapasowej
+## Kopia zapasowa
 
-Tych rzeczy nie ma w Git. Ich utrata nie zatrzymuje działających apek, ale blokuje wdrożenia i zarządzanie.
+`backup/ops-backup` codziennie wysyła do Backblaze B2 jedną zaszyfrowaną kopię tego, czego nie ma w Git: bazę i
+dane Coolify, `coolify/.env` (z `APP_KEY`), klucz SSH do VPS-ów, stan i ustawienia Terraform, sejf Ansible z hasłem
+oraz dane tunelu. Bazy apek mają osobne backupy na VPS-ach (#4).
 
-### W KeePassXC
+**W KeePassXC jest tylko jeden wpis:** hasło kopii, nazwa bucketa, `keyID` i `applicationKey`. Plik `.kdbx` musi mieć
+kopię poza tym komputerem: bez niego kopii nie da się otworzyć.
 
-Plik jako załącznik: wpis -> Zaawansowane -> Załączniki.
+| Polecenie | Co robi |
+|---|---|
+| `sudo backup/ops-backup setup` | raz: łączy z B2, instaluje codzienny timer, robi kopię i próbne odtworzenie |
+| `sudo backup/ops-backup restore` | nowy PC: odtwarza wszystko i uruchamia Coolify |
+| `sudo ops-backup run` | kopia teraz, np. po `terraform apply` |
+| `sudo ops-backup drill` | odtwarza ostatnią kopię do bazy tymczasowej i sprawdza, czy `APP_KEY` do niej pasuje |
+| `sudo ops-backup list` | lista kopii (14 dziennych, 12 miesięcznych) |
 
-| Wpis | Co zapisać | Kiedy podmienić | Skutek utraty |
-|---|---|---|---|
-| **Coolify `APP_KEY`** | wartość z `sudo grep ^APP_KEY= coolify/.env` (razem z `base64:`) | nigdy | zrzut bazy Coolify jest bezużyteczny |
-| **SSH do VPS-ów** | załącznik `~/.ssh/id_ed25519_vps` | po zmianie klucza | Ansible nie zaloguje się na istniejące VPS-y |
-| **Panel Coolify** | login, hasło, kody zapasowe 2FA | po zmianie | brak dostępu do panelu |
-| Hasło Ansible Vault | zawartość `~/.config/ops-stack/vault-pass` | po zmianie hasła | trzeba utworzyć nowe tokeny |
-| Tokeny Ansible | załącznik `ansible/secrets.yml` | po wymianie tokenu | trzeba utworzyć nowe tokeny |
-| Terraform | załączniki `terraform/terraform.tfvars` i `terraform.tfstate` | po każdym `terraform apply` | nowy token Hetznera i import serwerów do Terraform |
-| Tunel webhooków | załącznik `coolify/tunnel-credentials.json` | po założeniu nowego tunelu | trzeba założyć tunel od nowa |
+Przed `setup`, **ręcznie** w Backblaze: prywatny bucket tylko na tę kopię i klucz `Read and Write` ograniczony do tego
+bucketa. Ten klucz nie może trafić na żaden VPS, bo kopia daje roota na wszystkich.
 
-Pogrubione są najważniejsze. Niepotrzebne: `PUSHER_*`, `REDIS_PASSWORD`, `DB_PASSWORD` i `APP_ID` z `coolify/.env`
-(`init-env.sh` wygeneruje nowe).
+Dzień, w którym PC był wyłączony, nadrabia się po starcie. Gdy przez 3 dni nie uda się żadna kopia, idzie alert do
+Grafany (`secmon`). Po zmianie skryptu w repo uruchomić `setup` ponownie: timer używa kopii w `/usr/local/sbin`.
 
-Plik `.kdbx` musi mieć kopię poza tym komputerem, a hasło główne trzeba pamiętać. Te dane razem dają roota na
-wszystkich VPS-ach, więc poza KeePassXC nie trzymać ich nigdzie otwartym tekstem.
+Cofnięcie: `sudo systemctl disable --now ops-backup.timer`, usunąć `/etc/ops-backup`, `/var/lib/ops-backup`,
+`/usr/local/sbin/ops-backup` i `/etc/systemd/system/ops-backup.*`.
 
-### Zrzut bazy Coolify
+## Nowy PC, gdy jest kopia
 
-Razem z `APP_KEY` pozwala odtworzyć panel. Do czasu #4 ręcznie, po dodaniu apki:
+1. Zainstalować Dockera ([#2, krok 0](specs/2-coolify-cloudflare-tunnel/quickstart.md)), `terraform`, `uv`, `gh`, `jq`;
+   `gh auth login`; sklonować repo.
+2. `sudo backup/ops-backup restore` i przepisać dane z KeePassXC.
+3. Reguła firewalla dla kontenerów ([#2, krok 2.5](specs/2-coolify-cloudflare-tunnel/quickstart.md)).
+4. `terraform -chdir=terraform init`, a gdy zmienił się domowy adres IP, poprawić `ssh_allowed_ips` i zrobić `apply`.
 
-```bash
-cd coolify
-(umask 077; sudo docker compose exec -T coolify-db pg_dump -U coolify -Fc coolify > ~/coolify-$(date +%F).dump)
-ls -lh ~/coolify-*.dump   # nie może mieć 0 bajtów
-```
+Reszta tego pliku dotyczy zakładania wszystkiego od zera, bez kopii.
 
-Plik przenieść poza ten komputer, np. jako załącznik w KeePassXC.
-
-**Uwaga:** gdy przepadną dane Coolify, nie uruchamiać `new-app.yml` dla istniejącej apki z danymi.
+**Uwaga:** bez odtworzonej bazy Coolify nie uruchamiać `new-app.yml` dla istniejącej apki z danymi.
 Utworzy nową, pustą bazę; stara zostanie na VPS, ale apka nie będzie z niej korzystać.
 
 ## Kolejność

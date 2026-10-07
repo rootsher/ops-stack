@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily ops-stack backup
+
+[Timer]
+OnCalendar=daily
+RandomizedDelaySec=10min
+# A day missed while the PC was off is caught up after boot.
+Persistent=true
+
+[Install]
+WantedBy=timers.target
