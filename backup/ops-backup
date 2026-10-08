@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# One encrypted, automatic backup of everything ops-stack cannot recreate, and the way back.
-#   sudo backup/ops-backup setup     first time: connect B2, install the daily timer, first backup, drill
-#   sudo backup/ops-backup restore   new PC, in a fresh clone: put everything back and start Coolify
+# Daily encrypted backup of the Coolify database to Backblaze B2, and the way back.
+# The secrets inside are encrypted with APP_KEY, which is not in the backup: it lives in KeePassXC.
+#   sudo backup/ops-backup setup     first time: connect B2; later: reinstall. Backup and drill at the end
+#   sudo backup/ops-backup restore   new PC, in a fresh clone: restore the database and start Coolify
 #   sudo ops-backup run|drill|list   backup now | prove that the last one restores | show backups
 set -euo pipefail
 umask 077
@@ -11,14 +12,9 @@ RUN="${OPS_BACKUP_RUN:-/run/ops-backup}"
 STATE="${OPS_BACKUP_STATE:-/var/lib/ops-backup}"
 STALE_DAYS=3
 
-# Relative to the repository and to the operator's home. Everything else is in Git.
-REPO_FILES=(coolify/.env coolify/tunnel-credentials.json terraform/terraform.tfstate terraform/terraform.tfvars ansible/secrets.yml)
-HOME_FILES=(.config/ops-stack/vault-pass .ssh/id_ed25519_vps)
-
 die() { echo "ops-backup: $*" >&2; exit 1; }
 say() { echo "== $*"; }
 load_conf() { [[ -r $CONF ]] || die "not set up: run sudo backup/ops-backup setup"; set -a; . "$CONF"; set +a; }
-home_of() { getent passwd "$1" | cut -d: -f6; }
 db_container() {
   docker ps -q --filter label=com.docker.compose.project=coolify --filter label=com.docker.compose.service=coolify-db
 }
@@ -26,17 +22,13 @@ fresh_run_dir() { rm -rf "$RUN"; mkdir -p "$RUN"; trap 'rm -rf "$RUN"' EXIT; }
 
 # ---------------------------------------------------------------- run
 backup() {
-  local s="$RUN/stage" home db f
-  home="${OPS_HOME:-$(home_of "$OPS_USER")}"
+  local s="$RUN/stage" db
   fresh_run_dir
-  mkdir -p "$s/repo" "$s/home"
+  mkdir -p "$s"
   db="$(db_container)"; [[ -n $db ]] || die "the Coolify database is not running (cd coolify && sudo docker compose up -d)"
   docker exec "$db" pg_dump -U coolify -Fc coolify >"$s/coolify.dump"
   docker exec -i "$db" pg_restore -l <"$s/coolify.dump" | grep 'TABLE DATA public private_keys' >/dev/null || die "the database dump is not complete"
   docker inspect -f '{{.Config.Image}}' "$db" >"$s/postgres-image"
-  tar --numeric-owner -C "$(docker volume inspect -f '{{.Mountpoint}}' coolify_coolify-data)" -cf "$s/coolify-data.tar" .
-  for f in "${REPO_FILES[@]}"; do (cd "$OPS_DIR" && cp --parents "$f" "$s/repo/"); done
-  for f in "${HOME_FILES[@]}"; do (cd "$home" && cp --parents "$f" "$s/home/"); done
   restic unlock -q
   restic backup -q --host ops-stack --tag ops-stack "$s"
   restic forget -q --host ops-stack --tag ops-stack --keep-daily 14 --keep-monthly 12 --prune
@@ -59,29 +51,33 @@ fetch_latest() { restic restore -q "latest:$RUN/stage" --host ops-stack --target
 
 # ---------------------------------------------------------------- drill
 # Restores into a throwaway database and checks that APP_KEY really opens the stored secrets.
-drill() {
+drill() { # APP_KEY, empty = the one Coolify uses now
+  local key="$1" c="ops-backup-drill"
   fresh_run_dir
   fetch_latest
-  local c="ops-backup-drill"
+  [[ -n $key ]] || key="$(sed -n 's/^APP_KEY=//p' "$OPS_DIR/coolify/.env")"
   docker rm -f "$c" >/dev/null 2>&1 || true
   trap 'docker rm -f ops-backup-drill >/dev/null 2>&1 || true; rm -rf "$RUN"' EXIT
   docker run -d --name "$c" --network none -e POSTGRES_USER=coolify -e POSTGRES_DB=coolify -e POSTGRES_HOST_AUTH_METHOD=trust \
     "$(cat "$R/postgres-image")" >/dev/null
   wait_db "$c"
   docker exec -i "$c" pg_restore -U coolify -d coolify --exit-on-error <"$R/coolify.dump"
-  docker exec "$c" psql -U coolify -d coolify -Atc 'select private_key from private_keys' >"$RUN/keys"
-  python3 -I - "$R/repo/coolify/.env" "$RUN/keys" <<'PY' || die "drill failed"
-import base64, hashlib, hmac, json, sys
-key = next(l.split("=", 1)[1].strip().strip('"') for l in open(sys.argv[1]) if l.startswith("APP_KEY="))
-key = base64.b64decode(key.removeprefix("base64:"))
-rows = [l.strip() for l in open(sys.argv[2]) if l.strip()]
+  check_key "$c" "$key"
+  say "drill passed: the database restores and APP_KEY opens its keys"
+}
+
+check_key() { # container, APP_KEY (through the environment, never in arguments)
+  docker exec "$1" psql -U coolify -d coolify -Atc 'select private_key from private_keys' >"$RUN/keys"
+  APP_KEY="$2" python3 -I - "$RUN/keys" <<'PY' || die "APP_KEY does not match the backup"
+import base64, hashlib, hmac, json, os, sys
+key = base64.b64decode(os.environ["APP_KEY"].strip().strip('"').removeprefix("base64:"))
+rows = [l.strip() for l in open(sys.argv[1]) if l.strip()]
 if not rows:
     sys.exit("no keys in the restored database")
 for row in rows:  # Laravel: base64(json{iv, value, mac}), mac = HMAC-SHA256(iv + value)
     p = json.loads(base64.b64decode(row))
     if not hmac.compare_digest(hmac.new(key, (p["iv"] + p["value"]).encode(), hashlib.sha256).hexdigest(), p["mac"]):
-        sys.exit("APP_KEY does not match the restored database")
-print(f"== drill passed: database restored, APP_KEY opens all {len(rows)} stored keys")
+        sys.exit(1)
 PY
 }
 
@@ -92,7 +88,7 @@ wait_db() {
 }
 
 # ---------------------------------------------------------------- setup
-connect() { # asks for the KeePassXC entry and writes the configuration
+connect() { # asks for the B2 key and the backup password, writes the configuration
   command -v restic >/dev/null || dnf install -y restic
   local bucket id="" key="" pw err new=0 rc=0
   read -rp "B2 bucket: " bucket
@@ -122,7 +118,7 @@ connect() { # asks for the KeePassXC entry and writes the configuration
     printf 'RESTIC_CACHE_DIR=%q\n' "$STATE/cache"
   } >"$CONF"
   if ((new)); then
-    printf '\nSave in KeePassXC now, with the bucket name, keyID and applicationKey:\n\n  backup password: %s\n\n' "$pw"
+    printf '\nSave in KeePassXC now:\n\n  backup password: %s\n\n' "$pw"
     read -rp "Saved? Press Enter " _
   fi
 }
@@ -144,43 +140,47 @@ operator() {
 
 # ---------------------------------------------------------------- restore
 restore() {
-  local home f o
-  home="${OPS_HOME:-$(home_of "$OPS_USER")}"; o="$(id -u "$OPS_USER"):$(id -g "$OPS_USER")"
-  for f in "${REPO_FILES[@]/#/$OPS_DIR/}" "${HOME_FILES[@]/#/$home/}"; do [[ ! -e $f ]] || die "$f exists: restore only works on a fresh clone and never overwrites"; done
+  local key db env="$OPS_DIR/coolify/.env"
+  [[ ! -e $env ]] || die "$env exists: restore only works on a fresh clone and never overwrites"
   ! docker volume inspect coolify_coolify-db >/dev/null 2>&1 || die "a Coolify database already exists on this machine"
   connect restore
+  read -rsp "Coolify APP_KEY (hidden, starts with base64:): " key; echo
+  [[ $key =~ ^base64:[A-Za-z0-9+/]{43}=$ ]] || die "this is not an APP_KEY: expected base64: and 44 characters"
   fresh_run_dir
   fetch_latest
-  for f in "${REPO_FILES[@]}"; do install -D -m 0600 -o "${o%:*}" -g "${o#*:}" "$R/repo/$f" "$OPS_DIR/$f"; done
-  for f in "${HOME_FILES[@]}"; do
-    (cd "$home" && own_dir "${f%/*}"); install -m 0600 -o "${o%:*}" -g "${o#*:}" "$R/home/$f" "$home/$f"
-  done
-  # The tunnel container runs as the operator; Coolify's secrets stay readable for root only.
-  sed -i "s/^TUNNEL_UID=.*/TUNNEL_UID=${o%:*}/; s/^TUNNEL_GID=.*/TUNNEL_GID=${o#*:}/" "$OPS_DIR/coolify/.env"
-  chown "$(id -u):$(id -g)" "$OPS_DIR/coolify/.env"
+  # A new .env with the old APP_KEY: the other values only connect containers on this machine.
+  if [[ $(id -un) == "$OPS_USER" ]]; then "$OPS_DIR/coolify/init-env.sh"; else sudo -u "$OPS_USER" "$OPS_DIR/coolify/init-env.sh"; fi
+  { grep -v '^APP_KEY=' "$env"; printf 'APP_KEY=%s\n' "$key"; } >"$RUN/env"
+  cat "$RUN/env" >"$env"
+  chown "$(id -u):$(id -g)" "$env"
 
   cd "$OPS_DIR/coolify"
   docker compose up -d coolify-db
-  local db; db="$(db_container)"; wait_db "$db"
+  db="$(db_container)"; wait_db "$db"
   docker exec -i "$db" pg_restore -U coolify -d coolify --exit-on-error --single-transaction <"$R/coolify.dump"
-  docker compose create
-  tar --numeric-owner -C "$(docker volume inspect -f '{{.Mountpoint}}' coolify_coolify-data)" -xf "$R/coolify-data.tar"
+  check_key "$db" "$key"
   docker compose up -d
   say "restored; Coolify is starting at http://coolify.localhost:8000"
 }
-own_dir() { [[ -d $1 ]] || install -d -m 0700 -o "${o%:*}" -g "${o#*:}" "$1"; }
 
 # ---------------------------------------------------------------- main
 [[ $EUID -eq 0 || -n ${OPS_BACKUP_TEST:-} ]] || die "run it with sudo"
 case "${1:-}" in
-  setup) operator setup; connect setup; [[ -n ${OPS_BACKUP_TEST:-} ]] || install_timer; load_conf; backup; drill ;;
+  setup)
+    operator setup
+    [[ -r $CONF ]] || connect setup
+    [[ -n ${OPS_BACKUP_TEST:-} ]] || install_timer
+    load_conf; backup; drill "" ;;
   restore) operator restore; restore; [[ -n ${OPS_BACKUP_TEST:-} ]] || install_timer ;;
   run)
     load_conf
     # Not "backup || ...": that would switch off set -e inside backup.
     set +e; (set -e; backup); rc=$?; set -e
     ((rc == 0)) || { alert_if_stale; exit 1; } ;;
-  drill) load_conf; drill ;;
+  drill)
+    load_conf
+    read -rsp "APP_KEY from KeePassXC, to check your copy (hidden, empty = use coolify/.env): " k; echo
+    drill "$k" ;;
   list) load_conf; restic snapshots --host ops-stack ;;
   *) die "usage: ops-backup setup|restore|run|drill|list" ;;
 esac

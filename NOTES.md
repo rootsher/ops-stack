@@ -31,7 +31,7 @@ fully offline - you just can't ship a new version until it's back.
 
 - `SETUP.md`: rebuild everything from zero, manual steps, what to back up, token expiry dates.
 - `APP_CONTRACT.md`: what an app must provide, and how to bring in an existing one.
-- `backup/ops-backup`: daily encrypted restic backup of Coolify and all secrets to B2, plus one-command restore.
+- `backup/ops-backup`: daily encrypted restic backup of the Coolify database to B2 (no keys: `APP_KEY` is in KeePassXC), plus restore.
   Runs as root from `/usr/local/sbin`; after changing it run `setup` again. Tests: `backup/tests/offline.sh`.
 - `.github/workflows/app-ci.yml`: CI shared by every `app-*` repo through `@main`. A merge here changes CI in
   all apps at once. It never blocks deploys.

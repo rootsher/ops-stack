@@ -5,23 +5,33 @@ reszta to komendy z repo. Szczegóły i sprawdzenie każdego etapu są w podanyc
 
 ## Kopia zapasowa
 
-`backup/ops-backup` codziennie wysyła do Backblaze B2 jedną zaszyfrowaną kopię tego, czego nie ma w Git: bazę i
-dane Coolify, `coolify/.env` (z `APP_KEY`), klucz SSH do VPS-ów, stan i ustawienia Terraform, sejf Ansible z hasłem
-oraz dane tunelu. Bazy apek mają osobne backupy na VPS-ach (#4).
+`backup/ops-backup` codziennie wysyła do Backblaze B2 (bucket `example-ops-stack`) zaszyfrowany zrzut bazy Coolify.
+Nic więcej: kluczy w kopii nie ma, a bazy apek dostaną osobne backupy na VPS-ach (#4).
 
-**W KeePassXC jest tylko jeden wpis:** hasło kopii, nazwa bucketa, `keyID` i `applicationKey`. Plik `.kdbx` musi mieć
-kopię poza tym komputerem: bez niego kopii nie da się otworzyć.
+**W KeePassXC trzymać:**
+
+| Co | Skąd | Bez tego |
+|---|---|---|
+| hasło kopii | pokazuje `setup`, raz | kopii nie da się otworzyć |
+| `APP_KEY` Coolify (razem z `base64:`) | `sudo grep ^APP_KEY= coolify/.env` | sekretów z odtworzonej bazy nie da się odczytać |
+| klucz SSH do VPS-ów | załącznik `~/.ssh/id_ed25519_vps` | Ansible nie zaloguje się na istniejące VPS-y |
+| login do Backblaze z kodami 2FA | konto B2 | brak dostępu do kopii |
+
+Plik `.kdbx` musi mieć kopię poza tym komputerem. Resztę tworzy się po awarii na nowo, w panelach: klucz B2, tokeny
+Hetznera, Cloudflare, Grafany i Coolify, hasło Vaulta oraz tunel.
+
+**Do czasu #4** stan Terraform (`terraform/terraform.tfstate`) jest tylko na tym PC i nie ma kopii. W #4 trafi do B2.
 
 | Polecenie | Co robi |
 |---|---|
-| `sudo backup/ops-backup setup` | raz: łączy z B2, instaluje codzienny timer, robi kopię i próbne odtworzenie |
-| `sudo backup/ops-backup restore` | nowy PC: odtwarza wszystko i uruchamia Coolify |
-| `sudo ops-backup run` | kopia teraz, np. po `terraform apply` |
-| `sudo ops-backup drill` | odtwarza ostatnią kopię do bazy tymczasowej i sprawdza, czy `APP_KEY` do niej pasuje |
+| `sudo backup/ops-backup setup` | łączy z B2 (pyta tylko za pierwszym razem), instaluje codzienny timer, robi kopię i próbne odtworzenie |
+| `sudo backup/ops-backup restore` | nowy PC: odtwarza bazę z `APP_KEY` i uruchamia Coolify |
+| `sudo ops-backup run` | kopia teraz, np. po dodaniu apki |
+| `sudo ops-backup drill` | odtwarza ostatnią kopię do bazy tymczasowej i sprawdza, czy pasuje do niej `APP_KEY` wklejony z KeePassXC |
 | `sudo ops-backup list` | lista kopii (14 dziennych, 12 miesięcznych) |
 
 Przed `setup`, **ręcznie** w Backblaze: prywatny bucket tylko na tę kopię i klucz `Read and Write` ograniczony do tego
-bucketa. Ten klucz nie może trafić na żaden VPS, bo kopia daje roota na wszystkich.
+bucketa. Ten klucz nie może trafić na żaden VPS.
 
 Dzień, w którym PC był wyłączony, nadrabia się po starcie. Gdy przez 3 dni nie uda się żadna kopia, idzie alert do
 Grafany (`secmon`). Po zmianie skryptu w repo uruchomić `setup` ponownie: timer używa kopii w `/usr/local/sbin`.
@@ -33,9 +43,13 @@ Cofnięcie: `sudo systemctl disable --now ops-backup.timer`, usunąć `/etc/ops-
 
 1. Zainstalować Dockera ([#2, krok 0](specs/2-coolify-cloudflare-tunnel/quickstart.md)), `terraform`, `uv`, `gh`, `jq`;
    `gh auth login`; sklonować repo.
-2. `sudo backup/ops-backup restore` i przepisać dane z KeePassXC.
+2. Utworzyć w Backblaze nowy klucz do bucketa `example-ops-stack`. Potem `sudo backup/ops-backup restore` i wkleić klucz,
+   hasło kopii oraz `APP_KEY`.
 3. Reguła firewalla dla kontenerów ([#2, krok 2.5](specs/2-coolify-cloudflare-tunnel/quickstart.md)).
-4. `terraform -chdir=terraform init`, a gdy zmienił się domowy adres IP, poprawić `ssh_allowed_ips` i zrobić `apply`.
+4. Klucz SSH z KeePassXC zapisać jako `~/.ssh/id_ed25519_vps` (prawa `0600`).
+5. Z kolejności niżej zrobić kroki 3 (tunel), 4 i 5 (tylko nowe tokeny), 6 (nowe hasło Vaulta i `secrets.yml`) oraz 8 (nowy
+   token Hetznera). Istniejące serwery bez stanu Terraform trzeba zaimportować (`terraform import`).
+6. `baseline.yml` dla wszystkich apek, żeby VPS-y dostały nowy token Grafany.
 
 Reszta tego pliku dotyczy zakładania wszystkiego od zera, bez kopii.
 
