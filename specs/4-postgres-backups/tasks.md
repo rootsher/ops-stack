@@ -12,7 +12,7 @@
 
 **Goal**: stan przetrwa awarię PC. **Independent Test**: quickstart.md, krok 1.
 
-- [ ] T002 [US1] Backend `s3` w terraform/backend.tf (data-model.md: B2 "Stan Terraform", Sekrety "Klucz B2 do stanu")
+- [X] T002 [US1] Backend `s3` w terraform/backend.tf (data-model.md: B2 "Stan Terraform", Sekrety "Klucz B2 do stanu")
 - [ ] T003 [US1] **Operator**: bucket `example-terraform-state`, klucz do niego i plik `~/.config/ops-stack/b2-credentials` według specs/4-postgres-backups/quickstart.md, krok 1
 - [ ] T004 [US1] Przeniesienie stanu, `plan` bez zmian, odczyt starszej wersji, próba `use_lockfile`; wyniki w specs/4-postgres-backups/quickstart.md i terraform/NOTES.md
 
@@ -20,8 +20,8 @@
 
 **Goal**: przejęty VPS nie niszczy kopii. **Independent Test**: quickstart.md, krok 6.
 
-- [ ] T005 [US4] Moduł terraform/modules/app-backup/ (bucket, retencja, klucz) według data-model.md: B2 "Kopie apki", "PITR", "LTR"
-- [ ] T006 [US4] Provider `b2`, moduł dla każdej apki i wynik `sensitive` w terraform/main.tf, variables.tf, versions.tf, outputs.tf, terraform.tfvars.example
+- [X] T005 [US4] Moduł terraform/modules/app-backup/ (bucket, retencja, klucz) według data-model.md: B2 "Kopie apki", "PITR", "LTR"
+- [X] T006 [US4] Provider `b2`, moduł dla każdej apki i wynik `sensitive` w terraform/main.tf, variables.tf, versions.tf, outputs.tf, terraform.tfvars.example
 - [ ] T007 [US4] **Operator**: klucz B2 dla Terraform w terraform/terraform.tfvars (data-model.md: Sekrety "Klucz B2 dla Terraform")
 - [ ] T008 [US4] Pokazanie `terraform plan`, potem `apply` dla `demo`; wynik w specs/4-postgres-backups/quickstart.md, krok 2
 

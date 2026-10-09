@@ -4,6 +4,17 @@ variable "hcloud_token" {
   sensitive   = true
 }
 
+variable "b2_key_id" {
+  description = "ID of the B2 key that creates app buckets and their keys. Never put this key on a VPS."
+  type        = string
+}
+
+variable "b2_key" {
+  description = "Secret of the B2 key that creates app buckets and their keys."
+  type        = string
+  sensitive   = true
+}
+
 variable "apps" {
   description = "Map of apps to provision; each key is an app name, each value configures that app's VPS/firewall."
   type = map(object({

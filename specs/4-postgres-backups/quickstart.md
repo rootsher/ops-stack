@@ -5,11 +5,25 @@ Wyniki wpisywane są tutaj po wykonaniu.
 
 ## 1. Stan Terraform
 
-1. **Ręcznie** w Backblaze: prywatny bucket `example-terraform-state` i klucz tylko do niego; zapis w
-   `~/.config/ops-stack/b2-credentials`.
-2. Kopia lokalnego stanu, `terraform init -migrate-state`, `terraform plan`.
-3. Pobranie poprzedniej wersji stanu z B2.
-4. Próba `use_lockfile = true`.
+1. **Ręcznie** w Backblaze (region EU Central):
+   - prywatny bucket `example-terraform-state`, "Keep all versions",
+   - klucz `terraform-state`: tylko ten bucket, `Read and Write`,
+   - klucz `terraform-admin`: wszystkie buckety, `Read and Write`.
+2. **Ręcznie** zapisać klucze. Pierwszy do `~/.config/ops-stack/b2-credentials` (prawa 0600):
+
+   ```ini
+   [terraform-state]
+   aws_access_key_id = <keyID>
+   aws_secret_access_key = <applicationKey>
+   ```
+
+   Drugi do `terraform/terraform.tfvars` jako `b2_key_id` i `b2_key`.
+3. Kopia lokalnego stanu, `terraform init -migrate-state`, potem `terraform plan -target=module.app`
+   (bez bucketów apek, które dochodzą w kroku 2).
+4. Pobranie poprzedniej wersji stanu z B2.
+5. Próba `use_lockfile = true`.
+
+Od zmiany w `backend.tf` do końca punktu 3 `terraform` i playbooki Ansible nie działają. Apki działają bez zmian.
 
 Oczekiwane: `No changes`; starsza wersja się otwiera; wynik próby blokady trafia do `terraform/NOTES.md`.
 

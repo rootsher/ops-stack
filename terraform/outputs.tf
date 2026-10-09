@@ -7,3 +7,15 @@ output "apps" {
     }
   }
 }
+
+output "backups" {
+  description = "Per-app backup bucket and B2 key, for the Ansible backup role."
+  sensitive   = true
+  value = {
+    for name, mod in module.backup : name => {
+      bucket = mod.bucket
+      key_id = mod.key_id
+      key    = mod.key
+    }
+  }
+}
