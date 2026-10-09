@@ -7,8 +7,17 @@ Wyniki wpisywane są tutaj po wykonaniu.
 
 1. **Ręcznie** w Backblaze (region EU Central):
    - prywatny bucket `example-terraform-state`, "Keep all versions",
-   - klucz `terraform-state`: tylko ten bucket, `Read and Write`,
    - klucz `terraform-admin`: wszystkie buckety, `Read and Write`.
+
+   Klucz do stanu robi się w terminalu, bo panel nie pozwala odebrać mu prawa kasowania. Polecenia proszą o klucz
+   `terraform-admin`, a na końcu wypisują nowy:
+
+   ```bash
+   export B2_ACCOUNT_INFO=/dev/shm/b2-account
+   uvx b2 account authorize
+   uvx b2 key create --bucket example-terraform-state terraform-state listFiles,readFiles,writeFiles
+   rm -f /dev/shm/b2-account
+   ```
 2. **Ręcznie** zapisać klucze. Pierwszy do `~/.config/ops-stack/b2-credentials` (prawa 0600):
 
    ```ini
