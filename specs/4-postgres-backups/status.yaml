@@ -1,0 +1,7 @@
+feature: 4-postgres-backups
+category: infrastructure
+mode: manual
+stage: specified
+approvals:
+  plan: pending
+issue: 4
