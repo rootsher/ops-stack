@@ -25,4 +25,4 @@
 
 ## Notes
 
-- Retention periods (FR-007) and the database user's role (FR-017) are settled in `/speckit-clarify`.
+- Retention periods (FR-007) and the database user's role (FR-017) were settled in `/speckit-clarify` on 2026-10-08.

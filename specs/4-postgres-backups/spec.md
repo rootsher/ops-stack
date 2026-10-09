@@ -8,6 +8,13 @@
 
 **Input**: Issue #4 - "Backupy Postgres PITR + LTR na Backblaze B2". Apki mają samodzielnie wykonywać backupy swojej bazy do magazynu poza Hetznerem, niezależnie od dostępności `ops-stack`. Przy okazji, jako pierwszy krok, stan Terraform trafia do B2, bo dziś leży tylko na dysku PC.
 
+## Clarifications
+
+### Session 2026-10-08
+
+- Q: Jak długo trzymać backupy baz apek? -> A: Odtwarzanie do chwili z ostatnich 14 dni; tygodniowe pełne zrzuty przez 12 miesięcy.
+- Q: Czy apka ma dalej łączyć się z bazą jako superuser? -> A: Nie; dostaje osobną zwykłą rolę, właściciela swojej bazy.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Stan Terraform przetrwa awarię PC (Priority: P1)
@@ -61,8 +68,8 @@ odtwarzania do chwili.
 
 **Acceptance Scenarios**:
 
-1. **Given** działająca baza, **When** nadchodzi zaplanowana pora, **Then** w B2 pojawia się nowy pełny zrzut.
-2. **Given** zrzut starszy niż okres retencji, **When** mija termin, **Then** znika on bez udziału VPS i PC.
+1. **Given** działająca baza, **When** mija tydzień, **Then** w B2 pojawia się nowy pełny zrzut.
+2. **Given** zrzut starszy niż 12 miesięcy, **When** mija termin, **Then** znika on bez udziału VPS i PC.
 
 ---
 
@@ -104,6 +111,7 @@ Jako operator chcę, żeby bucket, klucz i konfiguracja powstawały tymi samymi 
 - B2 niedostępne przez pewien czas: baza działa dalej, zaległości zostają dosłane, a dysk nie zapełnia się bez
   widocznego ostrzeżenia.
 - Backup przestaje działać (zły klucz, błąd programu): widać to w telemetrii VPS-a, nie dopiero przy odtwarzaniu.
+- Apka próbuje wykonać polecenie systemowe lub zmienić ustawienia archiwizacji przez bazę: odmowa.
 - Nowy deploy apki lub restart bazy przez Coolify: archiwizacja działa dalej.
 - VPS bez bazy (baseline przed `new-app.yml`): przebieg kończy się poprawnie, a backup włącza się później.
 - VPS odtworzony pod tą samą nazwą z pustą bazą: nowe kopie nie nadpisują ani nie mieszają się ze starymi.
@@ -127,13 +135,14 @@ Jako operator chcę, żeby bucket, klucz i konfiguracja powstawały tymi samymi 
 - **FR-005**: Klucz z VPS-a MUST działać tylko w buckecie swojej apki i MUST NOT pozwalać na trwałe usunięcie kopii ani
   na zmianę ustawień bucketa.
 - **FR-006**: Tworzenie bucketów i kluczy MUST używać osobnego klucza, zakładanego ręcznie i nieobecnego na VPS-ach.
-- **FR-007**: Stare kopie MUST znikać według retencji egzekwowanej poza VPS-em.
+- **FR-007**: Stare kopie MUST znikać według retencji egzekwowanej poza VPS-em: dane PITR po wyjściu z okna 14 dni,
+  zrzuty LTR po 12 miesiącach.
 
 **Backup**
 
 - **FR-008**: Zmiany w bazie MUST być ciągle archiwizowane do B2, a okresowa kopia bazowa MUST pozwalać na odtworzenie
-  do dowolnej chwili w oknie PITR.
-- **FR-009**: Niezależny od PITR pełny zrzut bazy MUST powstawać okresowo i być przechowywany zgodnie z retencją LTR.
+  do dowolnej chwili z ostatnich 14 dni.
+- **FR-009**: Niezależny od PITR pełny zrzut bazy MUST powstawać co tydzień i być przechowywany 12 miesięcy.
 - **FR-010**: Harmonogram i cała praca backupu MUST działać na VPS-ie apki. Wyłączony `ops-stack` MUST NOT wpływać na
   backup ani jego retencję.
 - **FR-011**: Kopie MUST być zaszyfrowane przed wysłaniem, a klucz odszyfrowujący MUST być dostępny poza VPS-em i PC.
@@ -147,7 +156,8 @@ Jako operator chcę, żeby bucket, klucz i konfiguracja powstawały tymi samymi 
   `demo`, z zapisanym wynikiem.
 - **FR-016**: `SETUP.md` MUST opisywać nowe klucze i nową ścieżkę odtworzenia; znikają uwaga o braku kopii stanu i krok z
   `terraform import`. `APP_CONTRACT.md` MUST przestać odradzać przenoszenie apek z powodu braku backupów.
-- **FR-017**: MUST zapaść i zostać zapisana decyzja, czy użytkownik bazy używany przez apkę pozostaje superuserem.
+- **FR-017**: Apka MUST łączyć się z bazą zwykłą rolą bez uprawnień superusera, która jest właścicielem bazy apki.
+  Migracje apki MUST działać z tą rolą, a apka MUST NOT mieć dostępu do kluczy backupu przez bazę.
 
 **Poza zakresem**: automatyczny audyt backupów z `ops-stack`, automatyczne próby odtworzenia, alerty, kopia bazy Coolify.
 
