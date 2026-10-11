@@ -5,20 +5,11 @@ Wyniki wpisywane są tutaj po wykonaniu.
 
 ## 1. Stan Terraform
 
-1. **Ręcznie** w Backblaze (region EU Central):
-   - prywatny bucket `example-terraform-state`, "Keep all versions",
-   - klucz `terraform-admin`: wszystkie buckety, `Read and Write`.
-
-   Klucz do stanu robi się w terminalu, bo panel nie pozwala odebrać mu prawa kasowania. Polecenia proszą o klucz
-   `terraform-admin`, a na końcu wypisują nowy:
-
-   ```bash
-   export B2_ACCOUNT_INFO=/dev/shm/b2-account
-   uvx b2 account authorize
-   uvx b2 key create --bucket example-terraform-state terraform-state listFiles,readFiles,writeFiles
-   rm -f /dev/shm/b2-account
-   ```
-2. **Ręcznie** zapisać klucze. Pierwszy do `~/.config/ops-stack/b2-credentials` (prawa 0600):
+1. **Ręcznie** w Backblaze: klucz `terraform-admin` (wszystkie buckety, `Read and Write`), wpisany do
+   `terraform/terraform.tfvars` jako `b2_key_id` i `b2_key`. To jedyny krok w panelu.
+2. Kluczem `terraform-admin`, przez `uvx b2`: prywatny bucket `example-terraform-state` oraz klucz `terraform-state`
+   tylko do niego (`listFiles,readFiles,writeFiles`, bez kasowania). Sekret trafia od razu do pliku
+   `~/.config/ops-stack/b2-credentials` (0600), nie na ekran:
 
    ```ini
    [terraform-state]
@@ -26,7 +17,6 @@ Wyniki wpisywane są tutaj po wykonaniu.
    aws_secret_access_key = <applicationKey>
    ```
 
-   Drugi do `terraform/terraform.tfvars` jako `b2_key_id` i `b2_key`.
 3. Kopia lokalnego stanu, `terraform init -migrate-state`, potem `terraform plan -target=module.app`
    (bez bucketów apek, które dochodzą w kroku 2).
 4. Pobranie poprzedniej wersji stanu z B2.

@@ -13,7 +13,7 @@
 **Goal**: stan przetrwa awarię PC. **Independent Test**: quickstart.md, krok 1.
 
 - [X] T002 [US1] Backend `s3` w terraform/backend.tf (data-model.md: B2 "Stan Terraform", Sekrety "Klucz B2 do stanu")
-- [ ] T003 [US1] **Operator**: bucket `example-terraform-state`, klucz do niego i plik `~/.config/ops-stack/b2-credentials` według specs/4-postgres-backups/quickstart.md, krok 1
+- [ ] T003 [US1] Po T007, przez `uvx b2`: bucket `example-terraform-state`, klucz do niego i plik `~/.config/ops-stack/b2-credentials` według specs/4-postgres-backups/quickstart.md, krok 1
 - [ ] T004 [US1] Przeniesienie stanu, `plan` bez zmian, odczyt starszej wersji, próba `use_lockfile`; wyniki w specs/4-postgres-backups/quickstart.md i terraform/NOTES.md
 
 ## Phase 3: US4 - Bucket i klucz, które nie pozwalają kasować (P1)
@@ -57,13 +57,13 @@
 
 ## Dependencies
 
-- T001 przed wszystkim. T002 -> T003 -> T004 -> T008.
+- T001 przed wszystkim. T002 -> T007 -> T003 -> T004 -> T008.
 - T005 -> T006 -> T007 -> T008. T009 powstaje ze specyfikacji, bez patrzenia na T010.
 - T008, T011, T012 i T014 -> T015 -> T016-T019. T022 na końcu.
 
 ## Parallel Example
 
-T005-T006, T009 i T013 dotykają różnych plików. Mogą iść równolegle, zanim operator skończy T003 i T007.
+T005-T006, T009 i T013 dotykają różnych plików. Mogą iść równolegle, zanim operator skończy T007.
 
 ## Implementation Strategy
 
