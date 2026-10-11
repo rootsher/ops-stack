@@ -34,7 +34,7 @@ Stan na 2026-10-08. "Do sprawdzenia" oznacza rzecz niepotwierdzoną, z próbą w
 
 ## R4. Ochrona przed skasowaniem
 
-- **Decision**: klucz z `listFiles`, `readFiles`, `writeFiles`; w regułach bucketa 14 dni od ukrycia do usunięcia.
+- **Decision**: klucz z `listBuckets`, `listFiles`, `readFiles`, `writeFiles`; w regułach bucketa 14 dni od ukrycia do usunięcia.
 - **Rationale**: trwałe usunięcie wersji wymaga `deleteFiles`, zmiana reguł `writeBuckets` (niedostępne dla klucza
   ograniczonego do bucketa). Nadpisanie tworzy ukrytą wersję. Reguły B2 działają raz na dobę, także gdy VPS nie istnieje.
   Źródła: [uprawnienia kluczy](https://www.backblaze.com/docs/cloud-storage-application-key-capabilities),
@@ -52,7 +52,8 @@ Odtworzenie do chwili sprzed 14 dni wymaga kopii bazowej starszej niż ta chwila
 - **Decision**: backend `s3` z `endpoints.s3`, `skip_*`, `use_lockfile = false`; klucz w osobnym pliku i profilu.
 - **Rationale**: `use_lockfile` opiera się na zapisie warunkowym, a B2 zwraca na niego 501 (patrz R1). Dokumentacja B2 o nim
   nie wspomina.
-- **Do sprawdzenia**: próba z `use_lockfile = true`; rozwijanie `~` w `shared_credentials_files`.
+- **Sprawdzone 2026-10-08**: `use_lockfile = true` kończy się błędem 501 przy `PutObject`; `~` w `shared_credentials_files`
+  działa. Klucz musi mieć `listBuckets`, inaczej odczyt pliku zwraca 403, mimo że lista plików działa.
 
 ## R7. Zrzut LTR
 

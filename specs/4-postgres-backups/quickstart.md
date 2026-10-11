@@ -8,7 +8,7 @@ Wyniki wpisywane są tutaj po wykonaniu.
 1. **Ręcznie** w Backblaze: klucz `terraform-admin` (wszystkie buckety, `Read and Write`), wpisany do
    `terraform/terraform.tfvars` jako `b2_key_id` i `b2_key`. To jedyny krok w panelu.
 2. Kluczem `terraform-admin`, przez `uvx b2`: prywatny bucket `example-terraform-state` oraz klucz `terraform-state`
-   tylko do niego (`listFiles,readFiles,writeFiles`, bez kasowania). Sekret trafia od razu do pliku
+   tylko do niego (`listBuckets,listFiles,readFiles,writeFiles`, bez kasowania). Sekret trafia od razu do pliku
    `~/.config/ops-stack/b2-credentials` (0600), nie na ekran:
 
    ```ini
@@ -26,9 +26,14 @@ Od zmiany w `backend.tf` do końca punktu 3 `terraform` i playbooki Ansible nie 
 
 Oczekiwane: `No changes`; starsza wersja się otwiera; wynik próby blokady trafia do `terraform/NOTES.md`.
 
+**Wynik 2026-10-08**: `No changes` dla istniejących zasobów. W B2 są dwie wersje stanu (4 i 6 zasobów), starsza się otwiera,
+a próba jej usunięcia kluczem do stanu kończy się odmową. Blokada: błąd 501, zostaje wyłączona.
+
 ## 2. Zasoby apki
 
 `terraform plan`, potem `apply`. Oczekiwane: tylko nowy bucket i klucz, serwer bez zmian.
+
+**Wynik 2026-10-08**: 2 dodane, 0 zmienionych, 0 usuniętych; kolejny `plan`: `No changes`.
 
 ## 3. Backup na `demo`
 

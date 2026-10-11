@@ -2,9 +2,9 @@
 
 ## What was done
 
-- Spec, plan i zadania na branchu `issue-4`; plan zatwierdzony przez operatora.
-- T002: `terraform/backend.tf` (stan w B2). T005: moduł `terraform/modules/app-backup/`. T006: moduł podpięty dla każdej apki.
-- Kod Terraform przechodzi `fmt` i `validate`. Na żywo niczego jeszcze nie uruchomiono: stan jest lokalny, bucketów nie ma.
+- T002-T008: stan Terraform jest w B2, a `demo` ma bucket `example-app-demo` i klucz `app-demo-vps` bez prawa kasowania.
+  Wyniki: `quickstart.md`, kroki 1 i 2.
+- `terraform` i `ansible/inventory.sh` działają na nowym stanie.
 
 ## Decisions made this session
 
@@ -18,11 +18,9 @@
 
 ## What did not work or is blocked
 
-- T001 (WAL-G 3.0.9 z PostgreSQL 18 na PC): polecenie dwa razy zablokowała kontrola uprawnień. Część backupowa
+- T001 (WAL-G 3.0.9 z PostgreSQL 18 na PC): polecenie trzy razy zablokowała kontrola uprawnień. Część backupowa
   (T009 i dalej) czeka na wynik.
-- T003 i T007 wymagają operatora: bucket stanu i klucze B2 (`quickstart.md`, krok 1).
-- Na tym branchu `terraform` i playbooki nie działają do czasu przeniesienia stanu (T004).
 
 ## Next step
 
-Uruchomić T001, gdy operator na to pozwoli. Równolegle operator może zrobić T003 i T007.
+Uruchomić T001, gdy operator na to pozwoli. Od wyniku zależy reszta (T009-T022).
