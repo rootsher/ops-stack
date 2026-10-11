@@ -25,9 +25,10 @@ resource "b2_bucket" "this" {
   }
 }
 
+# Without listBuckets the S3 API answers 403; here it only shows this bucket.
 # Never add deleteFiles: whoever takes over the VPS could then destroy the backups.
 resource "b2_application_key" "vps" {
   key_name     = "app-${var.app_name}-vps"
   bucket_ids   = [b2_bucket.this.bucket_id]
-  capabilities = ["listFiles", "readFiles", "writeFiles"]
+  capabilities = ["listBuckets", "listFiles", "readFiles", "writeFiles"]
 }
