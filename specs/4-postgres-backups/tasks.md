@@ -32,7 +32,7 @@
 - [ ] T009 [P] [US2] Testy polecenia według contracts/app-backup-cli.md, na prawdziwym Postgresie 18, w ansible/tests/app-backup.sh
 - [ ] T010 [US2] Skrypty ansible/roles/backup/files/: `app-backup`, `walg`, `archive-wal`, `init-app-role.sh` (contracts/app-backup-cli.md, contracts/database-setup.md; data-model.md: B2 "PITR", "LTR")
 - [ ] T011 [US2] Rola ansible/roles/backup/ (WAL-G z sumą kontrolną, konfiguracja, klucz B2 z `terraform output`, timery systemd) i wpis w ansible/baseline.yml (data-model.md: Sekrety "Klucz B2 apki")
-- [ ] T012 [US2] **Operator**: para kluczy GPG; prywatny do KeePassXC, publiczny do ansible/roles/backup/files/backup-public.asc (data-model.md: Sekrety "Klucz GPG prywatny")
+- [X] T012 [US2] **Operator**: para kluczy GPG; prywatny do KeePassXC, publiczny do ansible/roles/backup/files/backup-public.asc (data-model.md: Sekrety "Klucz GPG prywatny")
 
 ## Phase 5: US5 - Nowa apka z backupem bez ręcznej pracy (P2)
 
