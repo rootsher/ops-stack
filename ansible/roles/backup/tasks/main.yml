@@ -1,0 +1,95 @@
+---
+- name: Backup | gnupg (app-backup checks the private key before a restore)
+  ansible.builtin.apt:
+    name: gnupg
+    cache_valid_time: 3600
+    lock_timeout: 300
+
+# The container sees only mount/, as /opt/app-backup. 999 (Postgres there) is `alloy` on this host,
+# so the parent stays closed.
+- name: Backup | directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: /opt/app-backup, mode: "0700"}
+    - {path: /opt/app-backup/mount, mode: "0755"}
+  loop_control:
+    label: "{{ item.path }}"
+
+# Files in mount/ are replaced, never the directory: it is bind-mounted into the running database.
+- name: Backup | WAL-G, pinned by checksum
+  ansible.builtin.get_url:
+    url: "https://github.com/wal-g/wal-g/releases/download/v{{ wal_g_version }}/wal-g-pg-22.04-amd64"
+    dest: /opt/app-backup/mount/wal-g
+    checksum: "sha256:{{ wal_g_sha256 }}"
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Backup | scripts for the database container
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/opt/app-backup/mount/{{ item }}"
+    owner: root
+    group: root
+    mode: "0755"
+  loop: [walg, archive-wal, init-app-role.sh]
+
+- name: Backup | public key and CA certificates (the database image has none)
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    remote_src: "{{ item.remote_src }}"
+    dest: "/opt/app-backup/mount/{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - {src: backup-public.asc, remote_src: false, dest: public.asc}
+    - {src: /etc/ssl/certs/ca-certificates.crt, remote_src: true, dest: ca-certificates.crt}
+  loop_control:
+    label: "{{ item.dest }}"
+
+- name: Backup | B2 settings
+  ansible.builtin.copy:
+    content: |
+      APP_BACKUP_STORE='s3://{{ backup_entry.bucket }}'
+      AWS_ACCESS_KEY_ID='{{ backup_entry.key_id }}'
+      AWS_SECRET_ACCESS_KEY='{{ backup_entry.key }}'
+      AWS_ENDPOINT='{{ b2_s3_endpoint }}'
+      AWS_REGION='{{ b2_region }}'
+    dest: /opt/app-backup/mount/walg.env
+    owner: root
+    group: "999"
+    mode: "0640"
+  no_log: true
+
+- name: Backup | app-backup command
+  ansible.builtin.copy:
+    src: app-backup
+    dest: /usr/local/sbin/app-backup
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Backup | systemd units
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [app-backup.service, app-backup.timer]
+  notify: Reload systemd
+
+- name: Backup | apply units
+  ansible.builtin.meta: flush_handlers
+
+- name: Backup | timer enabled and running
+  ansible.builtin.systemd_service:
+    name: app-backup.timer
+    enabled: true
+    state: started

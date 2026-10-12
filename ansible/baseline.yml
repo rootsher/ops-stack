@@ -1,5 +1,5 @@
 ---
-- name: App VPS baseline (Docker, Alloy, Coolify server entry)
+- name: App VPS baseline (Docker, Alloy, backups, Coolify server entry)
   hosts: all
   gather_facts: true
   # A failed preflight on one host must stop every host before any role changes a VPS.
@@ -110,7 +110,61 @@
             quiet: true
             fail_msg: "No private key named {{ coolify_ssh_key_name }} in Coolify (Keys & Tokens > Private Keys)"
 
+    - name: Preflight | backup public key
+      delegate_to: localhost
+      become: false
+      run_once: true  # noqa: run-once[task]
+      vars:
+        backup_key_file: "{{ playbook_dir }}/roles/backup/files/backup-public.asc"
+      block:
+        - name: Preflight | backup-public.asc exists
+          ansible.builtin.stat:
+            path: "{{ backup_key_file }}"
+          register: backup_key_stat
+
+        - name: Preflight | backup-public.asc is a public key and holds no private key
+          ansible.builtin.assert:
+            that:
+              - backup_key_stat.stat.exists
+              - "'BEGIN PGP PUBLIC KEY BLOCK' in lookup('ansible.builtin.file', backup_key_file)"
+              - "'PRIVATE KEY' not in lookup('ansible.builtin.file', backup_key_file)"
+            quiet: true
+            fail_msg: >-
+              roles/backup/files/backup-public.asc must exist and hold the public GPG key (never the private one):
+              export it with gpg --armor --export <key id>
+
+    - name: Preflight | backup buckets from Terraform
+      delegate_to: localhost
+      become: false
+      run_once: true  # noqa: run-once[task]
+      when: backups_json | length == 0
+      block:
+        - name: Preflight | terraform output backups
+          ansible.builtin.command:
+            argv: [terraform, "-chdir={{ playbook_dir }}/../terraform", output, -json, backups]
+          register: backups_output
+          check_mode: false
+          changed_when: false
+          failed_when: false
+          no_log: true
+
+        - name: Preflight | terraform output worked
+          ansible.builtin.assert:
+            that: backups_output.rc == 0
+            quiet: true
+            fail_msg: "terraform output -json backups failed: run terraform apply in terraform/ first"
+
+    - name: Preflight | this app has a backup bucket and key
+      ansible.builtin.assert:
+        that:
+          - backup_entry.bucket | default('') | length > 0
+          - backup_entry.key_id | default('') | length > 0
+          - backup_entry.key | default('') | length > 0
+        quiet: true
+        fail_msg: "No backup bucket and key for {{ app_name }} in the Terraform output backups: run terraform apply"
+
   roles:
     - docker
     - alloy
+    - backup
     - coolify_server
