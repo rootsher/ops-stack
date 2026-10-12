@@ -6,7 +6,7 @@
 
 ## Phase 1: Sprawdzenie założeń
 
-- [ ] T001 Pełny cykl WAL-G 3.0.9 z prawdziwym PostgreSQL 18 na PC (WAL, kopia bazowa samym kluczem publicznym, odtworzenie do chwili kluczem prywatnym); wynik w specs/4-postgres-backups/research.md (R1). Niepowodzenie zatrzymuje resztę
+- [X] T001 Pełny cykl WAL-G 3.0.9 z prawdziwym PostgreSQL 18 na PC (WAL, kopia bazowa samym kluczem publicznym, odtworzenie do chwili kluczem prywatnym); wynik w specs/4-postgres-backups/research.md (R1). Niepowodzenie zatrzymuje resztę
 
 ## Phase 2: US1 - Stan Terraform w B2 (P1)
 

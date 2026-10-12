@@ -14,7 +14,11 @@ Stan na 2026-10-08. "Do sprawdzenia" oznacza rzecz niepotwierdzoną, z próbą w
   potwierdza 3.0.9 na innym magazynie z tym samym ograniczeniem.
 - **Alternatives**: pgBackRest jest aktywnie rozwijany, ale sam zarządza retencją (musi kasować), używa klucza symetrycznego i
   wymaga bibliotek spoza obrazu bazy. Własny skrypt z `pg_basebackup`: więcej kodu w najważniejszym miejscu.
-- **Do sprawdzenia**: pełny cykl z PostgreSQL 18; działanie klucza bez `deleteFiles` i bez `readBuckets`.
+- **Sprawdzone 2026-10-08** na PC, PostgreSQL 18.7: kopia bazowa i WAL samym kluczem publicznym, odtworzenie do chwili
+  kluczem prywatnym (dane sprzed chwili są, późniejszych nie ma), zapis i odczyt zwykłego pliku przez `wal-g st`.
+  Bez klucza prywatnego odczyt się nie udaje, ale WAL-G ponawia próby bardzo długo i nie reaguje na SIGTERM. `app-backup`
+  musi więc sprawdzić klucz przed odtwarzaniem.
+- **Do sprawdzenia**: praca z B2 kluczem bez `deleteFiles` i bez `readBuckets`.
 
 ## R2. Jak program trafia do kontenera
 
