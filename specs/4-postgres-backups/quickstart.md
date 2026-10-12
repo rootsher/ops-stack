@@ -47,7 +47,7 @@ Oczekiwane: `status=ok`; druga próba niczego nie zmienia, czas startu bazy ten 
 
 1. Zapisać notatkę A, zanotować czas T, zapisać notatkę B, skasować A.
 2. `restore 'T'` z kluczem z KeePassXC: jest A, nie ma B.
-3. `promote`, start bazy: apka działa i pokazuje A.
+3. `promote`: apka działa i pokazuje A.
 
 ## 5. Odtworzenie ze zrzutu
 
