@@ -1,0 +1,40 @@
+#!/bin/bash
+# Runs wal-g in the database container with the backup settings.
+#   walg id                  cluster id
+#   walg pitr|ltr <wal-g arguments>
+# APP_BACKUP_CLUSTER_ID (may be empty: the folder above all clusters) and WALG_PGP_KEY_PATH override the defaults.
+set -euo pipefail
+dir=/opt/app-backup
+
+cluster_id() {
+  local ctl=(/usr/lib/postgresql/*/bin/pg_controldata)
+  LC_ALL=C "${ctl[0]}" -D "$PGDATA" | awk -F': *' '/^Database system identifier/ {print $2}'
+}
+
+kind=${1:-}
+[[ $kind == id || $kind == pitr || $kind == ltr ]] || { echo "usage: walg id | walg pitr|ltr <wal-g arguments>" >&2; exit 2; }
+shift
+
+set -a
+# shellcheck disable=SC1091
+. "$dir/walg.env"
+set +a
+
+id=${APP_BACKUP_CLUSTER_ID-$(cluster_id)}
+if [[ $kind == id ]]; then echo "$id"; exit 0; fi
+[[ -n $id || -n ${APP_BACKUP_CLUSTER_ID+set} ]] || { echo "walg: cannot read the cluster id" >&2; exit 1; }
+
+path=$kind${id:+/$id}
+case $APP_BACKUP_STORE in
+  s3://*) export WALG_S3_PREFIX=$APP_BACKUP_STORE/$path ;;
+  file://*) export WALG_FILE_PREFIX=${APP_BACKUP_STORE#file://}/$path ;;
+  *) echo "walg: APP_BACKUP_STORE must start with s3:// or file://" >&2; exit 1 ;;
+esac
+
+export WALG_PGP_KEY_PATH=${WALG_PGP_KEY_PATH:-$dir/public.asc}
+export WALG_S3_CA_CERT_FILE=$dir/ca-certificates.crt
+export AWS_S3_FORCE_PATH_STYLE=true
+# The B2 key may not read bucket settings; without this WAL-G asks for the versioning state.
+export S3_ENABLE_VERSIONING=disabled
+export PGHOST=/var/run/postgresql
+exec "$dir/wal-g" "$@"
