@@ -39,6 +39,7 @@ grafana_cloud_prometheus_url: "https://prometheus.example.invalid/api/prom/push"
 grafana_cloud_prometheus_user: "123456"
 YML
 export APPS_JSON='{"alpha":{"ip":"192.0.2.10"},"beta":{"ip":"192.0.2.11"}}'
+export BACKUPS_JSON='{"alpha":{"bucket":"b-alpha","key_id":"id-alpha","key":"key-alpha"},"beta":{"bucket":"b-beta","key_id":"id-beta","key":"key-beta"}}'
 cd "$W" || exit 1
 
 # ---- 1. lint and syntax ----
@@ -132,6 +133,15 @@ if command -v alloy >/dev/null 2>&1; then
 else
   skip "alloy validate" "no alloy binary on PATH"
 fi
+
+# ---- 4b. backup scripts and the encryption key (tests/app-backup.sh needs root and Docker, so it is not run here) ----
+B="$W/roles/backup/files"; why=""
+for f in app-backup walg archive-wal init-app-role.sh; do bash -n "$B/$f" 2>/dev/null || why+="$f syntax; "; done
+bash -n "$HERE/app-backup.sh" || why+="tests/app-backup.sh syntax; "
+grep -q 'BEGIN PGP PUBLIC KEY BLOCK' "$B/backup-public.asc" || why+="no public key; "
+grep -q 'PRIVATE' "$B/backup-public.asc" && why+="PRIVATE KEY in the repo; "
+grep -qE 'capabilities *=.*delete' "$ADIR/../terraform/modules/app-backup/main.tf" && why+="the VPS key may delete; "
+[[ -z "$why" ]] && pass "backup: scripts parse, public key only, VPS key cannot delete" || fail "backup" "$why"
 
 # ---- 5. dashboard ----
 DASH="$ADIR/../grafana/app-dashboard.json"
