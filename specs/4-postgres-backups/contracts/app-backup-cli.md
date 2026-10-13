@@ -39,7 +39,7 @@ argumentów procesów ani do dziennika.
 app-backup status=ok db=<id> wal_pending=0 wal_oldest_pending_s=0 base_age_h=7 dump_age_h=80
 ```
 
-`base_age_h` i `dump_age_h` mają wartość `none`, gdy kopii jeszcze nie ma. `status=fail` i dodatkowo `reason=<wal|base|dump|storage>`, gdy: WAL czeka na wysłanie ponad 15 minut, kopia bazowa ma ponad
+`base_age_h` i `dump_age_h` mają wartość `none`, gdy kopii jeszcze nie ma. `status=fail` i dodatkowo `reason=<wal|base|dump|storage>`, gdy: WAL czeka na wysłanie ponad 15 minut, archiwizacja jest wyłączona, kopia bazowa ma ponad
 26 h lub jej brak, zrzut ponad 192 h lub go brak, magazyn nie odpowiada. Bezczynna baza bez zmian nie jest błędem.
 
 ## Pliki na VPS-ie

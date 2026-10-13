@@ -68,7 +68,7 @@ refresh() {
 report() {
   local row wal_n=-1 wal_s=0 reason=''
   if row=$(docker exec -u postgres "$db" psql -XAtq -U postgres -d postgres -F ' ' -c \
-    "select count(*), coalesce(extract(epoch from now() - min(modification)), 0)::int
+    "select case current_setting('archive_mode') when 'off' then -1 else count(*) end, coalesce(extract(epoch from now() - min(modification)), 0)::int
      from pg_ls_archive_statusdir() where name like '%.ready'") && [[ -n $row ]]; then
     read -r wal_n wal_s <<<"$row"
   fi

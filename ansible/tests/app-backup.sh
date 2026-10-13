@@ -105,7 +105,7 @@ chown 999:999 "$STORE"
 
 genkey() { # homedir uid-name out-public out-private
   gpg --homedir "$1" --batch --quiet --pinentry-mode loopback --passphrase '' \
-    --quick-gen-key "$2 <$2@invalid>" rsa2048 default never >/dev/null 2>&1
+    --quick-gen-key "$2 <$2@invalid>" rsa4096 encr never >/dev/null 2>&1
   gpg --homedir "$1" --batch --armor --export >"$3"
   gpg --homedir "$1" --batch --pinentry-mode loopback --passphrase '' --armor --export-secret-keys >"$4"
 }
@@ -317,7 +317,7 @@ fi
 pass "database starts the way Coolify does (label, mounts, config_file, init script)"
 
 # ---- role rules (database-setup.md)
-attrs="$(q "select rolsuper::int||rolcreatedb::int||rolcreaterole::int||rolreplication::int||rolbypassrls::int||rolcanlogin::int from pg_roles where rolname='app'")"
+attrs="$(q "select rolsuper::int::text||rolcreatedb::int::text||rolcreaterole::int::text||rolreplication::int::text||rolbypassrls::int::text||rolcanlogin::int from pg_roles where rolname='app'")"
 [[ $attrs == 000001 ]] && pass "role app: NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS, can log in" || fail "role app attributes" "got '$attrs' (want 000001)"
 owner="$(q "select pg_get_userbyid(datdba) from pg_database where datname='app'")"
 [[ $owner == app ]] && pass "role app owns database app" || fail "role app owns database app" "owner=$owner"
@@ -614,7 +614,7 @@ wait_for 120 ready_live || why+="live not ready after promote "
 [[ -z $why ]] && pass "promote: live database runs again and holds the restored data (A present, B absent)" || fail "promote" "$why"
 leak_check "promote"
 
-attrs="$(q "select rolsuper::int||rolcreatedb::int||rolcreaterole::int||rolreplication::int||rolbypassrls::int from pg_roles where rolname='app'")"
+attrs="$(q "select rolsuper::int::text||rolcreatedb::int::text||rolcreaterole::int::text||rolreplication::int::text||rolbypassrls::int from pg_roles where rolname='app'")"
 [[ $attrs == 00000 ]] && pass "promote: role app still has no privileges" || fail "role app after promote" "$attrs"
 
 why=""

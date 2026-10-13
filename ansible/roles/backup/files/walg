@@ -27,7 +27,7 @@ if [[ $kind == id ]]; then echo "$id"; exit 0; fi
 path=$kind${id:+/$id}
 case $APP_BACKUP_STORE in
   s3://*) export WALG_S3_PREFIX=$APP_BACKUP_STORE/$path ;;
-  file://*) export WALG_FILE_PREFIX=${APP_BACKUP_STORE#file://}/$path ;;
+  file://*) export WALG_FILE_PREFIX=${APP_BACKUP_STORE#file://}/$path; mkdir -p "$WALG_FILE_PREFIX" ;; # tests only
   *) echo "walg: APP_BACKUP_STORE must start with s3:// or file://" >&2; exit 1 ;;
 esac
 
