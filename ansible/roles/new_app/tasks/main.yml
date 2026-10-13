@@ -1,5 +1,5 @@
 ---
-# Runs on this machine only: the VPS is never contacted, ansible_host is just its address.
+# Runs on this machine only, except one read-only SSH check in preflight.yml (the backup files on the VPS).
 - name: New app | everything is delegated to localhost
   delegate_to: localhost
   become: false

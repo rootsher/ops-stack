@@ -38,8 +38,8 @@
 
 **Goal**: te same polecenia co dotąd. **Independent Test**: quickstart.md, kroki 3 i 7.
 
-- [ ] T013 [P] [US5] Przypadki w ansible/tests/new-app.sh i ansible/tests/fakes/: rola `app`, podpięcia, `postgres_conf`, odmowa bez baseline, brak zmian przy powtórce
-- [ ] T014 [US5] Zmiany w ansible/roles/new_app/ (data-model.md: Baza apki "Superuser", "Rola apki"; Sekrety "Hasło roli `app`", "Hasło superusera bazy")
+- [X] T013 [P] [US5] Przypadki w ansible/tests/new-app.sh i ansible/tests/fakes/: rola `app`, podpięcia, `postgres_conf`, odmowa bez baseline, brak zmian przy powtórce
+- [X] T014 [US5] Zmiany w ansible/roles/new_app/ (data-model.md: Baza apki "Superuser", "Rola apki"; Sekrety "Hasło roli `app`", "Hasło superusera bazy")
 - [ ] T015 [US5] **Operator** usuwa bazę `app-demo-db` i `DATABASE_URL`; potem `baseline.yml`, `new-app.yml`, ponowny deploy i powtórka bez zmian. Wyniki w specs/4-postgres-backups/quickstart.md, kroki 3 i 7
 
 ## Phase 6: Próby na `demo` (US2, US3, US4)

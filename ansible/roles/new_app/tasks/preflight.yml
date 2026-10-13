@@ -326,17 +326,21 @@
       https://{{ new_app_domain }}: add that domain in the panel
   when: new_app_apps | length == 1
 
-- name: Preflight | variables of an application without a database
+- name: Preflight | variables of the application
   ansible.builtin.include_tasks: coolify_api.yml
   vars:
     coolify_server_call:
       path: "/applications/{{ new_app_apps[0].uuid }}/envs"
-  when: new_app_apps | length == 1 and new_app_dbs | length == 0
+  when: new_app_apps | length == 1
+
+- name: Preflight | is DATABASE_URL there
+  ansible.builtin.set_fact:
+    new_app_has_url: "{{ new_app_apps | length == 1 and 'DATABASE_URL' in (coolify_server_resp.json | map(attribute='key') | list) }}"
 
 # A new, empty database would not match the stored DATABASE_URL.
 - name: Preflight | DATABASE_URL must not point at a missing database
   ansible.builtin.assert:
-    that: "'DATABASE_URL' not in (coolify_server_resp.json | map(attribute='key') | list)"
+    that: not new_app_has_url | bool
     quiet: true
     fail_msg: >-
       Application {{ new_app_resource }} has DATABASE_URL, but Coolify has no database {{ new_app_db_resource }}. If the data is
@@ -350,3 +354,80 @@
     new_app_app: "{{ new_app_apps | first | default({}) }}"
     new_app_db: "{{ new_app_dbs | first | default({}) }}"
   no_log: true
+
+# ---- the database: what it already has (read-only) ----
+- name: Preflight | state of the database
+  ansible.builtin.include_tasks: coolify_api.yml
+  vars:
+    coolify_server_call:
+      path: "/databases/{{ new_app_db.uuid }}"
+  when: new_app_db | length > 0
+
+- name: Preflight | the database state
+  ansible.builtin.set_fact:
+    new_app_db_up: "{{ new_app_db | length > 0 and 'running' in coolify_server_resp.json.status | default('') }}"
+    new_app_db_started: >-
+      {{ new_app_db | length > 0 and (coolify_server_resp.json.started_at | default(none) is not none
+      or 'running' in coolify_server_resp.json.status | default('')) }}
+    new_app_db_running: >-
+      {{ new_app_db | length > 0 and 'running' in coolify_server_resp.json.status | default('')
+      and 'unhealthy' not in coolify_server_resp.json.status | default('') }}
+
+- name: Preflight | mounts of the database
+  ansible.builtin.include_tasks: coolify_api.yml
+  vars:
+    coolify_server_call:
+      path: "/databases/{{ new_app_db.uuid }}/storages"
+  when: new_app_db | length > 0
+
+- name: Preflight | mount paths of the database
+  ansible.builtin.set_fact:
+    new_app_db_mounts: "{{ (coolify_server_resp.json.file_storages | default([]) | map(attribute='mount_path') | list) if new_app_db | length > 0 else [] }}"
+
+- name: Preflight | variables of the database
+  ansible.builtin.include_tasks: coolify_api.yml
+  vars:
+    coolify_server_call:
+      path: "/databases/{{ new_app_db.uuid }}/envs"
+  when: new_app_db | length > 0
+
+- name: Preflight | variable names of the database
+  ansible.builtin.set_fact:
+    new_app_db_env_keys: "{{ (coolify_server_resp.json | map(attribute='key') | list) if new_app_db | length > 0 else [] }}"
+
+# The role script runs on the first start only, so a database that already ran cannot be fixed here.
+- name: Preflight | a database that already ran has the backup directory
+  ansible.builtin.assert:
+    that: new_app_backup_mount in new_app_db_mounts
+    quiet: true
+    fail_msg: >-
+      Database {{ new_app_db_resource }} was created before backups existed: it has no {{ new_app_backup_mount }} mount, and
+      its role and archiving cannot be added after the first start. Nothing was changed. If the data is disposable,
+      delete the database and DATABASE_URL in the panel ({{ new_app_panel_url }}) and run this again
+  when: new_app_db_started | bool
+
+# Over SSH, as baseline.yml connects (inventory host, ansible.cfg user and key). Tests replace the
+# connection with -e ansible_connection=local and point new_app_backup_dir at a directory.
+- name: Preflight | baseline.yml has installed the backup on the VPS
+  ansible.builtin.stat:
+    path: "{{ new_app_backup_dir }}/{{ item }}"
+  delegate_to: "{{ inventory_hostname }}"
+  vars:
+    ansible_python_interpreter: /usr/bin/python3
+  ignore_unreachable: true
+  check_mode: false
+  register: new_app_backup_files_stat
+  loop: "{{ new_app_backup_files }}"
+  when: not new_app_db_started | bool
+
+- name: Preflight | the backup files are there
+  ansible.builtin.assert:
+    that: >-
+      new_app_backup_files_stat.results | selectattr('stat.exists', 'defined') | selectattr('stat.exists')
+      | list | length == new_app_backup_files | length
+    quiet: true
+    fail_msg: >-
+      The backup is not installed on {{ app_name }} ({{ new_app_backup_dir }}/{{ new_app_backup_files | join(', ') }} must exist,
+      or the VPS is unreachable over SSH): run uv run ansible-playbook baseline.yml -l {{ app_name }} first.
+      Nothing was changed
+  when: not new_app_db_started | bool
