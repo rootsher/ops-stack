@@ -9,7 +9,7 @@
 | Stan Terraform | `example-terraform-state`, plik `ops-stack/terraform.tfstate` | klucz operatora do stanu, bez kasowania |
 | Kopie apki | `example-app-<n>` | klucz apki: lista, odczyt, zapis |
 | PITR | `pitr/<id>/` (kopie bazowe i WAL) | ukrycie po 16 dniach, usunięcie 14 dni później |
-| LTR | `ltr/<id>/<RRRR-MM-DDTGGMMSSZ>.dump` | ukrycie po 365 dniach, usunięcie 14 dni później |
+| LTR | `ltr/<id>/<RRRR-MM-DDTGGMMSSZ>.dump.lz4` | ukrycie po 365 dniach, usunięcie 14 dni później |
 
 ## Sekrety
 

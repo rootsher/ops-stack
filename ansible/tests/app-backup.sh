@@ -79,8 +79,8 @@ cleanup() {
   set +e
   [[ -n $POLLER ]] && kill "$POLLER" 2>/dev/null
   local id v
-  for id in $(ours_containers); do docker rm -f "$id" >/dev/null 2>&1; done
-  for id in "${NAMES[@]}"; do docker rm -f "$id" >/dev/null 2>&1; done
+  for id in $(ours_containers); do docker rm -fv "$id" >/dev/null 2>&1; done
+  for id in "${NAMES[@]}"; do docker rm -fv "$id" >/dev/null 2>&1; done
   if ((CLEAN_FIXED)); then
     for v in $(docker volume ls -q | grep -E '^app-backup-(restore|before-)'); do
       grep -qx "$v" <<<"$S_VOL0" || docker volume rm -f "$v" >/dev/null 2>&1
@@ -125,8 +125,9 @@ chmod 0644 "$CONF"
 PRIV="$TMP/priv.asc"
 PRIV2="$TMP/priv2.asc"
 # Two body lines of the throwaway private key serve as leak markers.
-K1="$(sed -n '8p' "$PRIV")"
-K2="$(sed -n '12p' "$PRIV")"
+# From the end: the beginning repeats the public key.
+K1="$(tail -n 12 "$PRIV" | head -n 1)"
+K2="$(tail -n 16 "$PRIV" | head -n 1)"
 [[ ${#K1} -gt 20 && ${#K2} -gt 20 ]] || die "could not generate the throwaway key"
 
 APP_PW="$(rnd 24)"
@@ -144,7 +145,7 @@ export APP_BACKUP_HOME="$AHOME"
 printf '%s\n%s\n%s\n%s\n' "$APP_PW" "$PG_PW" "$K1" "$K2" >"$TMP/secrets.txt"
 chmod 0600 "$TMP/secrets.txt"
 : >"$TMP/ps.hits"
-(while :; do ps -eo args= 2>/dev/null | grep -F -f "$TMP/secrets.txt" >>"$TMP/ps.hits"; sleep 0.3; done) &
+(while :; do ps -eo args= 2>/dev/null | grep -F -f "$TMP/secrets.txt" | grep -vE '^grep -|sh -c grep -rlF' >>"$TMP/ps.hits"; sleep 0.3; done) &
 POLLER=$!
 
 # Baseline of tmpfs-like places for the leftover-file check (after gpg created its sockets).
@@ -177,14 +178,19 @@ ready_live() { docker exec "$DB" pg_isready -q -h 127.0.0.1 -U postgres -d app; 
 ready_restore() { [[ "$(rq 'select 1')" == 1 ]]; }
 sf() { sed -n "s/.* $1=\([^ ]*\).*/\1/p" <<<"$OUT" | head -1; }
 store_bases() { find "$STORE/pitr" -name '*_backup_stop_sentinel.json' 2>/dev/null | wc -l; }
-store_dumps() { find "$STORE/ltr" -name '*.dump' 2>/dev/null | wc -l; }
+store_dumps() { find "$STORE/ltr" -name '*.dump*' 2>/dev/null | wc -l; }
 store_wals() { find "$STORE/pitr" -path '*wal_005*' -type f 2>/dev/null | wc -l; }
-age_bases() { find "$STORE/pitr" -path '*basebackups_005*' -exec touch -d "$1 hours ago" {} +; }
+# WAL-G takes the age from the (plain) metadata of each base backup.
+age_bases() {
+  local f t
+  t="$(date -u -d "$1 hours ago" +%Y-%m-%dT%H:%M:%SZ)"
+  for f in "$STORE"/pitr/*/basebackups_005/*/metadata.json; do sed -i -E "s/(\"(start|finish)_time\": *\")[^\"]*/\1$t/g" "$f"; done
+}
 age_dumps() {
   local h=$1 i=0 f n
-  for f in "$STORE"/ltr/*/*.dump; do
+  for f in "$STORE"/ltr/*/*.dump*; do
     i=$((i + 1))
-    n="$(dirname "$f")/$(date -u -d "$h hours ago - $i seconds" +%Y-%m-%dT%H%M%SZ).dump"
+    n="$(dirname "$f")/$(date -u -d "$h hours ago - $i seconds" +%Y-%m-%dT%H%M%SZ).dump${f##*.dump}"
     [[ $f == "$n" ]] || mv "$f" "$n"
     touch -d "$h hours ago" "$n"
   done
@@ -299,7 +305,7 @@ done
 [[ -z "$(find "$STORE" -type f 2>/dev/null)" ]] || why+="files written to the store "
 [[ "$(state_snap)" == "$snap0" ]] || why+="docker state changed "
 if [[ -z $why ]]; then pass "no database: tick/base/dump/status print 'app-backup: no database', exit 0, change nothing"; else fail "no database" "$why"; fi
-docker rm -f "$D1" "$D2" >/dev/null 2>&1
+docker rm -fv "$D1" "$D2" >/dev/null 2>&1
 
 # ================================================================ 2. database as Coolify starts it
 POSTGRES_PASSWORD="$PG_PW" APP_DB_PASSWORD="$APP_PW" docker run -d --name "$DB" --network "$NET" \
@@ -358,6 +364,13 @@ switch_and_wait || fail "setup: first WAL segment archived"
 c0="$(store_wals)"
 q "insert into noise values (2)" >/dev/null
 t0=$SECONDS
+# The checkpointer ignores archive_timeout until its first wake-up, 5 minutes after the start: this write may
+# take that long, the next one may not.
+for _ in $(seq 1 170); do [[ "$(store_wals)" -gt $c0 ]] && break; sleep 2; done
+[[ "$(store_wals)" -gt $c0 ]] && pass "first WAL after a start reaches the store within ~5 min ($((SECONDS - t0))s)" || fail "first WAL after a start" "nothing after $((SECONDS - t0))s"
+c0="$(store_wals)"
+q "insert into noise values (2)" >/dev/null
+t0=$SECONDS
 for _ in $(seq 1 65); do [[ "$(store_wals)" -gt $c0 ]] && break; sleep 2; done
 if [[ "$(store_wals)" -gt $c0 ]]; then pass "WAL reaches the store after a write on its own within ~2 min ($((SECONDS - t0))s)"; else fail "WAL reaches the store after a write" "no new file after $((SECONDS - t0))s"; fi
 ID="$(ls "$STORE/pitr" 2>/dev/null | head -1)"
@@ -379,7 +392,7 @@ OUT="$last"; status_format_ok || why+="last line is not a status entry "
 chk_status "status after tick: ok, exit 0, documented format" 0 ok
 [[ "$(sf base_age_h)" == 0 && "$(sf dump_age_h)" == 0 && "$(sf wal_pending)" == 0 ]] && pass "status after tick: base_age_h=0 dump_age_h=0 wal_pending=0" || fail "status fields after tick" "$(snip "$OUT")"
 DUMPNAME="$(ls "$STORE/ltr/$ID" 2>/dev/null | head -1)"
-[[ $DUMPNAME =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z\.dump$ ]] && pass "dump stored as store/ltr/<id>/<YYYY-MM-DDTHHMMSSZ>.dump" || fail "dump path format" "ls: $(ls "$STORE/ltr" -R 2>&1 | head -5 | tr '\n' ' ')"
+[[ $DUMPNAME =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z\.dump(\.[a-z0-9]+)?$ ]] && pass "dump stored as store/ltr/<id>/<YYYY-MM-DDTHHMMSSZ>.dump" || fail "dump path format" "ls: $(ls "$STORE/ltr" -R 2>&1 | head -5 | tr '\n' ' ')"
 
 ab list
 why=""
@@ -451,7 +464,7 @@ ab tick
 find "$STORE/pitr" -path '*wal_005*' -type f -exec touch -d '3 hours ago' {} +
 chk_status "idle database with old archived WAL is not an error" 0 ok
 
-chown -R root:root "$STORE"; chmod -R go-w "$STORE"
+find "$STORE" -name wal_005 -exec chown root:root {} + -exec chmod 0755 {} +
 q "insert into noise values (3)" >/dev/null; q "select pg_switch_wal()" >/dev/null
 for _ in $(seq 1 15); do [[ "$(wal_ready_count)" -ge 1 ]] && break; sleep 2; done
 age_wal_pending "10 minutes ago"
@@ -481,7 +494,7 @@ ab status
 if [[ $RC -ne 0 ]] && ! grep -qF 'no database' <<<"$OUT$ERR" && [[ -n "$OUT$ERR" ]]; then pass "two databases with the label and the mount: error with a message"; else fail "two databases: error" "rc=$RC $(snip "$OUT $ERR")"; fi
 ab base
 [[ $RC -ne 0 ]] && pass "two databases: base refuses too" || fail "two databases: base refuses" "rc=0"
-docker rm -f "$DUP" >/dev/null 2>&1
+docker rm -fv "$DUP" >/dev/null 2>&1
 
 # ================================================================ 7. PITR scenario
 # Stale passwords in the data at T: promote must still leave the container's variables valid.

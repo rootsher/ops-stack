@@ -56,4 +56,4 @@ na VPS-ie użytkownik `alloy`. Kontener dostaje tylko podkatalog `mount/`, jako 
 | `walg.env` | root:999 0640 | `APP_BACKUP_STORE` (`s3://<bucket>` albo `file:///<ścieżka w kontenerze>` w testach), klucz B2, adres |
 | `public.asc`, `ca-certificates.crt` | root 0644 | klucz publiczny, certyfikaty (obraz bazy ich nie ma) |
 
-Ścieżki w magazynie: `<store>/pitr/<id>/` i `<store>/ltr/<id>/<RRRR-MM-DDTGGMMSSZ>.dump`.
+Ścieżki w magazynie: `<store>/pitr/<id>/` i `<store>/ltr/<id>/<RRRR-MM-DDTGGMMSSZ>.dump.lz4`.

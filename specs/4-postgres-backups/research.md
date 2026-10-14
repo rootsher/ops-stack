@@ -36,6 +36,10 @@ Stan na 2026-10-08. "Do sprawdzenia" oznacza rzecz niepotwierdzoną, z próbą w
 - **Rationale**: API nie przyjmuje `init_scripts`. Pliku z treścią podaną przez API nie można tu użyć, bo Coolify czyści ten
   katalog na hoście przed startem bazy. Stała ścieżka skryptu pozwala zmieniać jego treść bez restartu.
 
+- **Zmierzone na VPS-ie**: zapis trafia do magazynu najpóźniej ok. minuty później. Wyjątek: pierwsze 5 minut po każdym starcie
+  bazy. Proces, który pilnuje `archive_timeout`, pierwszy raz budzi się dopiero po `checkpoint_timeout` (5 minut).
+  Najgorszy przypadek mieści się więc w SC-002.
+
 ## R4. Ochrona przed skasowaniem
 
 - **Decision**: klucz z `listBuckets`, `listFiles`, `readFiles`, `writeFiles`; w regułach bucketa 14 dni od ukrycia do usunięcia.
