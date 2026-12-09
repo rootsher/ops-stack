@@ -366,6 +366,16 @@ sc_deployfail() { # first deployment fails: command fails, points at the logs; a
   [[ $RC -eq 0 && $(J '.deps|length') -eq 2 ]] && pass "after a failed deployment a rerun deploys again" || fail "rerun after failed deployment" "rc=$RC deps=$(J '.deps|length')"
 }
 
+sc_dbrecreated() { # database and DATABASE_URL deleted after a finished deployment: new database, app deployed again
+  ra first; [[ $RC -eq 0 ]] || { fail "recreated database: first run" "$(lastl "$OUTF")"; return; }
+  seedmod '{dbs: [], dbstor: {}, dbenvs: {}, dbmeta: {}, envs: (.envs | map_values(map(select(.key != "DATABASE_URL"))))}'
+  ra again; dump
+  [[ $RC -eq 0 && $(J '.dbs|length') -eq 1 && $(J '.deps|length') -eq 2 ]] \
+    && pass "recreated database: new database, new DATABASE_URL and the app deployed again" || fail "recreated database" "rc=$RC dbs=$(J '.dbs|length') deps=$(J '.deps|length') $(lastl "$OUTF")"
+  vpass "recreated database: the app is complete again"
+  ra third; dump
+  [[ $RC -eq 0 && $(J '.deps|length') -eq 2 ]] && pass "recreated database: a later run deploys nothing" || fail "recreated database: rerun deployed" "rc=$RC deps=$(J '.deps|length')"
+}
 sc_notready() { ctl '{"ready":503}'; ra r; [[ $RC -ne 0 ]] && pass "app address not answering: command fails (FR-008)" || fail "not ready must fail" "rc=0"; }
 sc_dbsick() { ctl '{"db_healthy":false}'; ra r; dump
   [[ $RC -ne 0 && $(J '.deps|length') -eq 0 ]] && pass "database never healthy: command fails and nothing is deployed" || fail "unhealthy database" "rc=$RC $(lastl "$OUTF")"; }
@@ -383,6 +393,7 @@ scen repair sc_repair
 scen renamed sc_renamed
 scen deployfail sc_deployfail
 scen notready sc_notready
+scen dbrecreated sc_dbrecreated
 scen dbsick sc_dbsick
 scen valid-1 sc_validname a
 scen valid-40 sc_validname "a$(printf 'b%.0s' {1..38})1"

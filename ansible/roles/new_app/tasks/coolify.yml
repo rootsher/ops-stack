@@ -276,6 +276,11 @@
             is_buildtime: false
             is_shown_once: false
       no_log: true
+
+    # A running app keeps the old address until it is deployed again (see deploy.yml).
+    - name: Coolify | DATABASE_URL changed
+      ansible.builtin.set_fact:
+        new_app_url_changed: true
   always:
     - name: Coolify | forget the password
       ansible.builtin.set_fact:
