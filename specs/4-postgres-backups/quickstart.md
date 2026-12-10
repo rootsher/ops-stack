@@ -64,6 +64,12 @@ pokazuje po dwie kopie i dwa zrzuty. Ponowne `baseline.yml` i `new-app.yml`: `ch
 Kluczem apki: trwałe usunięcie wersji, zmiana reguł bucketa, lista `example-ops-stack` i `example-terraform-state`.
 Oczekiwane: cztery odmowy. Potem ukryć plik i odzyskać go kluczem operatora.
 
+**Wynik 2026-12-13** (przez S3 API, jak WAL-G; kontener na `demo`, klucz nie opuścił VPS-a): klucz VPS-a dostał
+`AccessDenied` przy trwałym usunięciu wersji, zmianie reguł cyklu życia, usunięciu bucketa i listowaniu
+`example-ops-stack` oraz `example-terraform-state`. Zapis, nadpisanie i ukrycie pliku przechodzą. Kluczem
+`terraform-admin`: usunięcie znacznika ukrycia przywraca ukryty plik, usunięcie najnowszej wersji przywraca nadpisany. Pliki
+próbne (`t018/`) usunięte. Natywne API B2 odrzuca logowanie kluczem VPS-a (`bad_request`, API v3), ale WAL-G go nie używa.
+
 ## 7. Rola apki
 
 Jako `app`: `COPY ... TO PROGRAM`, `pg_read_file`, `ALTER SYSTEM`. Oczekiwane: trzy odmowy, a migracje apki przechodzą.

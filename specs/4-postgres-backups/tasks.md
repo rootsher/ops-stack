@@ -46,7 +46,7 @@
 
 - [ ] T016 [US2] Odtworzenie do chwili i `promote`; wynik w specs/4-postgres-backups/quickstart.md, krok 4
 - [ ] T017 [US3] Odtworzenie z długoterminowego zrzutu; wynik w specs/4-postgres-backups/quickstart.md, krok 5
-- [ ] T018 [US4] Granice klucza z VPS-a i odzyskanie ukrytego pliku; wynik w specs/4-postgres-backups/quickstart.md, krok 6
+- [x] T018 [US4] Granice klucza z VPS-a i odzyskanie ukrytego pliku; wynik w specs/4-postgres-backups/quickstart.md, krok 6
 - [ ] T019 [US2] Praca przy zatrzymanym Coolify (**Operator** zatrzymuje je przez `sudo`); wynik w specs/4-postgres-backups/quickstart.md, krok 8
 
 ## Phase 7: Dokumentacja i przegląd
