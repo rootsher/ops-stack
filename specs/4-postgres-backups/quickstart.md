@@ -55,9 +55,17 @@ pokazuje po dwie kopie i dwa zrzuty. Ponowne `baseline.yml` i `new-app.yml`: `ch
 2. `restore 'T'` z kluczem z KeePassXC: jest A, nie ma B.
 3. `promote`: apka działa i pokazuje A.
 
+**Wynik 2026-12-13**: A zapisana, T = 13:13:14 UTC, potem B i usunięcie A. `restore '2026-12-13 13:13:14'` z kluczem z
+KeePassXC (plik w `/dev/shm`, usunięty po próbach) użyło kopii bazowej sprzed T, której WAL był już w B2. W odtworzonej bazie
+jest A, nie ma B. Po `promote` żywa baza ma A, `/api/ready` 200, `status=ok`, stare dane w `app-backup-before-...` (usunięte
+po próbie).
+
 ## 5. Odtworzenie ze zrzutu
 
 `restore-dump` ostatniego pliku, porównanie liczby wierszy, `discard`.
+
+**Wynik 2026-12-13**: świeży `dump`, potem `restore-dump 2026-12-13T132242Z.dump.lz4`: liczby wierszy jak w żywej bazie
+(`notes=1`, `migrations=1`). `discard` usunął kontener i wolumen, żywa baza bez zmian.
 
 ## 6. Granice klucza z VPS-a
 
