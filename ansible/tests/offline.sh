@@ -140,7 +140,8 @@ for f in app-backup walg archive-wal init-app-role.sh; do bash -n "$B/$f" 2>/dev
 bash -n "$HERE/app-backup.sh" || why+="tests/app-backup.sh syntax; "
 grep -q 'BEGIN PGP PUBLIC KEY BLOCK' "$B/backup-public.asc" || why+="no public key; "
 grep -q 'PRIVATE' "$B/backup-public.asc" && why+="PRIVATE KEY in the repo; "
-grep -qE 'capabilities *=.*delete' "$ADIR/../terraform/modules/app-backup/main.tf" && why+="the VPS key may delete; "
+# The whole capability list, however it is wrapped over lines.
+tr '\n' ' ' <"$ADIR/../terraform/modules/app-backup/main.tf" | grep -qE 'capabilities *= *\[[^]]*(delete|writeBuckets|writeBucketRetentions|bypassGovernance)' && why+="the VPS key may delete or change the bucket; "
 [[ -z "$why" ]] && pass "backup: scripts parse, public key only, VPS key cannot delete" || fail "backup" "$why"
 
 # ---- 5. dashboard ----

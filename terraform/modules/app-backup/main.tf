@@ -23,6 +23,11 @@ resource "b2_bucket" "this" {
       days_from_starting_to_canceling_unfinished_large_files = 7
     }
   }
+
+  # Removing an app must not touch its backups: the plan fails here instead of half-way through the apply.
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 # Without listBuckets the S3 API answers 403; here it only shows this bucket.
