@@ -4,3 +4,6 @@ alloy_http_port: 12345
 alloy_scrape_interval: 60s
 alloy_delivery_retries: 36
 alloy_delivery_delay: 5
+# Not 999 or any id a container image uses: a host user with the uid of a container's user (Postgres is 999) can
+# read that container's processes and files. The package picks the next free system uid, often 999.
+alloy_uid: 64990
