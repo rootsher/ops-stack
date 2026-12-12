@@ -524,7 +524,7 @@
           "legendFormat": ""
         }
       ],
-      "description": "One entry per hour. status=fail names the reason; no entries means the backup timer does not run."
+      "description": "One entry per hour. status=fail names the reason: wal, base, dump, storage, db (database stopped or ambiguous) or busy (another app-backup command, e.g. a restore). No entries: the backup timer does not run."
     },
     {
       "id": 10,

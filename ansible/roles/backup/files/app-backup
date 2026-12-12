@@ -7,6 +7,8 @@ mount=$home/mount
 rname=app-backup-restore
 keyin=/run/app-backup-key/private.asc
 now=$(date +%s)
+# Every superuser session: no login event triggers, nothing found before pg_catalog (restored data may be hostile).
+su_opts='-c event_triggers=off -c search_path=pg_catalog'
 
 die() { echo "app-backup: $*" >&2; exit 1; }
 lock() { exec 9>/run/lock/app-backup.lock; flock -n 9 || die "another app-backup command is running"; }
@@ -25,12 +27,20 @@ need_db() {
   [[ -n $db ]] || die "no database container"
   [[ $(docker inspect -f '{{.State.Running}}' "$db") == true ]] || die "the database container is not running"
 }
+have_db() { find_db; [[ -n $db ]] || die "no database container"; }
 # base, dump, status and tick succeed on a VPS without a database.
 opt_db() { find_db; [[ -n $db ]] || { echo "app-backup: no database"; exit 0; }; need_db; }
 
-wg() { docker exec -u postgres "$db" /opt/app-backup/walg "$@"; }
+db_running() { [[ $(docker inspect -f '{{.State.Running}}' "$db" 2>/dev/null) == true ]]; }
+# walg in the live container, or, when it is stopped, in a throwaway one with its volumes (restore needs this most).
+wgrun() {
+  if db_running; then docker exec -u postgres -e PGOPTIONS="$su_opts" "$@" "$db" /opt/app-backup/walg "${walg_args[@]}"
+  else docker run --rm -u postgres --volumes-from "$db" --entrypoint /opt/app-backup/walg "$@" "$(docker inspect -f '{{.Config.Image}}' "$db")" "${walg_args[@]}"
+  fi
+}
+wg() { walg_args=("$@"); wgrun; }
 # Same, for the cluster with this id (empty: the folder above all clusters).
-wgid() { local id=$1; shift; docker exec -u postgres -e "APP_BACKUP_CLUSTER_ID=$id" "$db" /opt/app-backup/walg "$@"; }
+wgid() { local id=$1; shift; walg_args=("$@"); wgrun -e "APP_BACKUP_CLUSTER_ID=$id"; }
 
 # Seconds since the epoch of the newest base backup / dump of a cluster, empty when there is none.
 base_epoch() {
@@ -48,9 +58,9 @@ dump_epoch() {
   [[ -z $n ]] || date -u -d "${n:0:10} ${n:11:2}:${n:13:2}:${n:15:2}" +%s
 }
 
-do_base() { docker exec -u postgres "$db" bash -c 'exec /opt/app-backup/walg pitr backup-push "$PGDATA"'; }
+do_base() { docker exec -u postgres -e PGOPTIONS="$su_opts" "$db" bash -c 'exec /opt/app-backup/walg pitr backup-push "$PGDATA"'; }
 do_dump() {
-  docker exec -u postgres "$db" bash -c '
+  docker exec -u postgres -e PGOPTIONS="$su_opts" "$db" bash -c '
     f=$(mktemp /tmp/app-backup-dump.XXXXXX)
     trap "rm -f $f" EXIT
     pg_dump -Fc -U postgres -f "$f" "$POSTGRES_DB" && /opt/app-backup/walg ltr st put "$f" "$1"
@@ -61,13 +71,14 @@ do_dump() {
 refresh() {
   local e
   storage_ok=1 base_s='' dump_s=''
+  now=$(date +%s)
   if e=$(base_epoch "$id"); then [[ -z $e ]] || base_s=$((now - e)); else storage_ok=0; fi
   if e=$(dump_epoch "$id"); then [[ -z $e ]] || dump_s=$((now - e)); else storage_ok=0; fi
 }
 
 report() {
   local row wal_n=-1 wal_s=0 reason=''
-  if row=$(docker exec -u postgres "$db" psql -XAtq -U postgres -d postgres -F ' ' -c \
+  if row=$(docker exec -u postgres -e PGOPTIONS="$su_opts" "$db" psql -XAtq -U postgres -d postgres -F ' ' -c \
     "select case current_setting('archive_mode') when 'off' then -1 else count(*) end, coalesce(extract(epoch from now() - min(modification)), 0)::int
      from pg_ls_archive_statusdir() where name like '%.ready'") && [[ -n $row ]]; then
     read -r wal_n wal_s <<<"$row"
@@ -85,11 +96,26 @@ report() {
   [[ -z $reason ]]
 }
 
-cmd_status() { opt_db; id=$(wg id); refresh; report; }
+cmd_status() { status_db; id=$(wg id); refresh; report; }
+
+# tick and status always end with a status entry, also when they cannot do their work.
+fail_db() { echo "app-backup status=fail reason=$1 db=none wal_pending=-1 wal_oldest_pending_s=0 base_age_h=none dump_age_h=none"; echo "app-backup: $2" >&2; exit 1; }
+status_db() { # [lock]
+  local n
+  if [[ ${1:-} == lock ]]; then
+    exec 9>/run/lock/app-backup.lock
+    flock -n 9 || fail_db busy "another app-backup command is running (a restore?)"
+  fi
+  n=$(for c in $(docker ps -aq --filter label=coolify.type=database); do docker inspect -f '{{range .Mounts}}{{if eq .Destination "/opt/app-backup"}}{{.Source}}{{end}}{{end}}' "$c"; echo; done | grep -cxF "$mount" || true)
+  (( n <= 1 )) || fail_db db "more than one database container"
+  find_db
+  [[ -n $db ]] || { echo "app-backup: no database"; exit 0; }
+  db_running || fail_db db "the database container is not running"
+}
 
 cmd_tick() {
   local rc=0
-  lock; opt_db
+  status_db lock
   id=$(wg id)
   refresh
   if (( storage_ok )); then
@@ -103,39 +129,50 @@ cmd_tick() {
 
 cmd_list() {
   local k out ids id
-  need_db
+  have_db
   ids=$(for k in pitr ltr; do
     out=$(wgid '' "$k" st ls) || die "the store does not answer"
     awk '$1 == "dir" {gsub("/", "", $NF); print $NF}' <<<"$out"
   done | sort -u)
+  # Names come from the bucket, which the VPS key can write: only plain characters reach the terminal.
   for id in $ids; do
+    [[ $id =~ ^[0-9]+$ ]] || continue
     echo "cluster $id"
-    wgid "$id" pitr backup-list --detail --json | jq -r '.[]? | "  base \(.backup_name) finished \(.finish_time)"'
-    dump_names "$id" | sed 's/^/  dump /'
+    wgid "$id" pitr backup-list --detail --json | jq -r '.[]? | "  base \(.backup_name) finished \(.finish_time)"' | tr -cd '[:alnum:] _.:+\n-'
+    dump_names "$id" | sed 's/^/  dump /' | tr -cd '[:alnum:] _.:+\n-'
   done
 }
 
 # ---- restore ----
+# The data in the bucket may have been written by an attacker who held the VPS (the VPS key can write). So the
+# private key never meets Postgres or pg_restore: a fetch container without Postgres decrypts everything into a work
+# volume, the key is removed, and only then does Postgres start, without network, key or backup mounts.
 
 cleanup() {
   rm -rf "${keydir:-}" "${gnupg:-}"
   docker rm -f "$rname-fetch" >/dev/null 2>&1 || true
   if (( ${restoring:-0} && ! ${restored:-0} )); then
     docker rm -f "$rname" >/dev/null 2>&1 || true
-    docker volume rm -f "$rname" >/dev/null 2>&1 || true
+    docker volume rm -f "$rname" "$rname-work" >/dev/null 2>&1 || true
   fi
 }
 
+# Settings a restored data directory may not change: no libraries loaded from it, no TLS passphrase command, no JIT.
+safe_pg=(-c listen_addresses= -c shared_preload_libraries= -c session_preload_libraries= -c local_preload_libraries=
+  -c 'dynamic_library_path=$libdir' -c ssl=off -c jit=off -c archive_mode=off)
+
 # Common start of restore and restore-dump: checks, the private key (only in tmpfs), the image and the data path.
 begin_restore() {
-  trap cleanup EXIT
-  trap 'exit 130' INT
-  trap 'exit 143' TERM
-  lock; need_db
+  lock; have_db
   if docker container inspect "$rname" >/dev/null 2>&1 || docker volume inspect "$rname" >/dev/null 2>&1; then
     die "a restored database already exists: promote or discard it first"
   fi
+  # Only now: an earlier exit must not clean up after a restore that holds the lock.
+  trap cleanup EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
   [[ $(stat -f -c %T /dev/shm) == tmpfs ]] || die "/dev/shm is not a tmpfs"
+  # root 0700 directories: on the host, uid 999 is not only Postgres.
   keydir=$(mktemp -d -p /dev/shm app-backup-key.XXXXXX)
   gnupg=$(mktemp -d -p /dev/shm app-backup-gnupg.XXXXXX)
   [[ ! -t 0 ]] || echo "Paste the private key, then press Ctrl-D:" >&2
@@ -145,8 +182,7 @@ begin_restore() {
   grep -q '^sec:' <<<"$priv" || die "the input is not a private key"
   [[ $(awk -F: '$1 == "fpr" {print $10; exit}' <<<"$priv") == $(GNUPGHOME=$gnupg gpg --batch --with-colons --show-keys "$mount/public.asc" 2>/dev/null |
     awk -F: '$1 == "fpr" {print $10; exit}') ]] || die "this private key does not match public.asc"
-  chown -R 999:999 "$keydir"
-  chmod 0500 "$keydir"; chmod 0400 "$keydir/private.asc"
+  chmod 0400 "$keydir/private.asc"
 
   image=$(docker inspect -f '{{.Config.Image}}' "$db")
   pgdata=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$db" | sed -n 's/^PGDATA=//p')
@@ -154,26 +190,41 @@ begin_restore() {
   read -r vdest vsrc < <(docker inspect -f '{{range .Mounts}}{{.Destination}} {{.Source}}{{"\n"}}{{end}}' "$db" |
     awk -v p="$pgdata/" 'index(p, $1 "/") == 1 && length($1) > n {n = length($1); d = $1; s = $2} END {print d, s}')
   [[ -n $pgdata && -n $vdest ]] || die "cannot find the data volume of the database"
+  # The restored copy shares the disk with the live database: a full disk would stop the live one too.
+  local need avail
+  need=$(( $(du -sxb "$vsrc" | cut -f1) * 2 + 1073741824 ))
+  avail=$(df -B1 --output=avail "$vsrc" | tail -n 1)
+  (( avail > need )) || die "not enough free disk: $((avail >> 20)) MiB free, about $((need >> 20)) MiB needed"
   restoring=1
   docker volume create "$rname" >/dev/null
-  mounts=(-v "$rname:$vdest" -v "$mount:/opt/app-backup:ro" -v "$keydir:/run/app-backup-key:ro")
-  envs=(-e "APP_BACKUP_CLUSTER_ID=$src_id" -e "WALG_PGP_KEY_PATH=$keyin")
+  docker volume create "$rname-work" >/dev/null
+  # Runs as root, with the key and the network, and never runs Postgres or pg_restore.
+  docker run -d --name "$rname-fetch" --entrypoint sleep -u 0 -v "$rname:$vdest" -v "$rname-work:$work" \
+    -v "$mount:/opt/app-backup:ro" -v "$keydir:/run/app-backup-key:ro" \
+    -e "APP_BACKUP_CLUSTER_ID=$src_id" -e "WALG_PGP_KEY_PATH=$keyin" "$image" infinity >/dev/null
 }
+fetch() { docker exec -i -u 0 "$rname-fetch" "$@"; }
+end_fetch() { # the key goes before any restored data is opened
+  docker rm -f "$rname-fetch" >/dev/null
+  rm -rf "$keydir" "$gnupg"
+}
+work=/app-backup-work
 
 wait_for() { # <description> <command...>: until it succeeds, while the container runs
   local what=$1 i
   shift
   for ((i = 0; i < ${APP_BACKUP_WAIT_S:-3600} / 2; i++)); do
     if [[ $(docker inspect -f '{{.State.Running}}' "$rname" 2>/dev/null) != true ]]; then
-      docker logs --tail 20 "$rname" 2>&1 | sed 's/^/  postgres: /' >&2
+      docker logs --tail 20 "$rname" 2>&1 | tr -cd '[:print:]\n' | sed 's/^/  postgres: /' >&2
       die "$what failed: the database stopped"
     fi
     "$@" && return 0
     sleep 2
   done
+  docker logs --tail 20 "$rname" 2>&1 | tr -cd '[:print:]\n' | sed 's/^/  postgres: /' >&2
   die "$what did not finish in time"
 }
-recovered() { [[ $(docker exec -u postgres "$rname" psql -XAtq -U postgres -d postgres -c 'select pg_is_in_recovery()' 2>/dev/null) == f ]]; }
+recovered() { [[ $(docker exec -u postgres -e PGOPTIONS="$su_opts" "$rname" psql -XAtq -U postgres -d postgres -c 'select pg_is_in_recovery()' 2>/dev/null) == f ]]; }
 
 parse_from() { # sets src_id; the rest of the arguments must be empty
   src_id=
@@ -182,37 +233,49 @@ parse_from() { # sets src_id; the rest of the arguments must be empty
 }
 
 cmd_restore() {
-  local when=${1:-} target base tgt_epoch
+  local when=${1:-} target base tgt_epoch start
   shift || true
-  [[ $when =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}[\ T][0-9]{2}:[0-9]{2}:[0-9]{2}(\ ?(Z|UTC|[+-][0-9]{2}(:?[0-9]{2})?))?$ ]] ||
-    die "the time must look like '2026-10-08 10:30:00' (UTC) or have a time zone"
-  tgt_epoch=$(TZ=UTC date -d "$when" +%s) || die "cannot read the time: $when"
-  (( tgt_epoch <= now )) || die "the time is in the future"
+  if [[ $when == latest ]]; then
+    tgt_epoch=$now   # newest base backup, then all WAL there is
+  else
+    [[ $when =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}[\ T][0-9]{2}:[0-9]{2}:[0-9]{2}(\ ?(Z|UTC|[+-][0-9]{2}(:?[0-9]{2})?))?$ ]] ||
+      die "the time must look like '2026-10-08 10:30:00' (UTC), have a time zone, or be: latest"
+    tgt_epoch=$(TZ=UTC date -d "$when" +%s) || die "cannot read the time: $when"
+    (( tgt_epoch <= now )) || die "the time is in the future"
+  fi
   parse_from "$@"
   target=$(date -u -d "@$tgt_epoch" '+%Y-%m-%d %H:%M:%S+00')
-  find_db; [[ -z $db ]] || src_id=${src_id:-$(wg id)}
-  begin_restore
+  have_db; src_id=${src_id:-$(wg id)}
 
   # The newest base backup that finished before the time, not simply the last one.
   base=$(wgid "$src_id" pitr backup-list --detail --json |
     jq -r --argjson t "$tgt_epoch" '[.[]? | select((.finish_time | sub("\\.[0-9]+"; "") | try fromdateiso8601 catch 0) < $t)]
       | max_by(.finish_time) | .backup_name // empty')
-  [[ -n $base ]] || die "no base backup finished before $target (see: app-backup list)"
+  [[ $base =~ ^base_[0-9A-F]{24}$ ]] || die "no base backup finished before $target (see: app-backup list)"
+  start=${base: -16}
+  begin_restore
 
-  docker run -d --name "$rname-fetch" --entrypoint sleep -u 0 "${mounts[@]}" "${envs[@]}" "$image" infinity >/dev/null
-  docker exec -u 0 "$rname-fetch" bash -c 'mkdir -p "$PGDATA" && chown -R postgres:postgres "$1" && chmod 0700 "$PGDATA"' _ "$vdest"
-  docker exec -u postgres "$rname-fetch" bash -c 'exec /opt/app-backup/walg pitr backup-fetch "$PGDATA" "$1"' _ "$base"
-  docker exec -u postgres "$rname-fetch" bash -c 'touch "$PGDATA/recovery.signal"'
-  docker rm -f "$rname-fetch" >/dev/null
+  fetch bash -c 'mkdir -p "$PGDATA" && chmod 0700 "$PGDATA" && exec /opt/app-backup/walg pitr backup-fetch "$PGDATA" "$1"' _ "$base"
+  # WAL from the base backup on, uploaded up to an hour after the time (any timeline), and every timeline history.
+  wgid "$src_id" pitr st ls wal_005/ |
+    awk -v start="$start" -v lim="$(if [[ $when == latest ]]; then echo 9999; else date -u -d "@$((tgt_epoch + 3600))" '+%Y-%m-%d %H:%M:%S'; fi)" '$1 == "obj" && $6 == "UTC" {
+      n = $NF; sub(/\.[a-z0-9]+$/, "", n)
+      if (n ~ /^[0-9A-F]{8}\.history$/) { print n; next }
+      if (n !~ /^[0-9A-F]{24}$/ || substr(n, 9) < start) next
+      d = $3 " " $4; sub(/\..*/, "", d)
+      if (d <= lim) print n
+    }' | fetch bash -c 'set -e; mkdir -p "$1"; while read -r n; do /opt/app-backup/walg pitr wal-fetch "$n" "$1/$n"; done' _ "$work/wal"
+  fetch bash -c 'touch "$PGDATA/recovery.signal"; chown -R postgres:postgres "$1" "$2"' _ "$vdest" "$work"
+  end_fetch
 
-  # No TCP at all: the restored pg_hba may let anyone in with the old passwords.
-  docker run -d --name "$rname" "${mounts[@]}" "${envs[@]}" "$image" postgres -c archive_mode=off \
-    -c 'restore_command=/opt/app-backup/walg pitr wal-fetch %f %p' -c "recovery_target_time=$target" \
-    -c recovery_target_action=promote -c listen_addresses= >/dev/null
+  local tgt=(-c "recovery_target_time=$target" -c recovery_target_action=promote)
+  [[ $when != latest ]] || { tgt=(); target="the end of the archived WAL"; }   # without a target: replay all, then promote
+  docker run -d --name "$rname" --network none -v "$rname:$vdest" -v "$rname-work:$work" "$image" postgres "${safe_pg[@]}" \
+    -c "restore_command=cp $work/wal/%f %p" "${tgt[@]}" >/dev/null
   wait_for "recovery" recovered
+  docker exec -u 0 "$rname" rm -rf "$work/wal"
   restored=1
-  rm -rf "$keydir"
-  echo "app-backup: restored to $target from base backup $base. Look at it: docker exec -it $rname psql -U postgres app"
+  echo "app-backup: restored to $target from base backup $base. Look at it: docker exec -it $rname psql -U app app"
   echo "app-backup: then app-backup promote, or app-backup discard"
 }
 
@@ -220,23 +283,25 @@ cmd_restore_dump() {
   local file=${1:-}
   shift || true
   [[ -n $file ]] || die "usage: app-backup restore-dump <file> [--from <id>]"
+  [[ $file =~ ^[0-9A-Za-z_.:-]+$ ]] || die "not a dump file name: $file"
   parse_from "$@"
-  find_db; [[ -z $db ]] || src_id=${src_id:-$(wg id)}
+  have_db; src_id=${src_id:-$(wg id)}
   begin_restore
 
+  fetch bash -c '/opt/app-backup/walg ltr st get "$1" "$2/dump" && chown -R postgres:postgres "$2"' _ "$file" "$work"
+  end_fetch
+
   POSTGRES_PASSWORD=$(head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n') \
-    docker run -d --name "$rname" -e POSTGRES_PASSWORD "${mounts[@]}" "${envs[@]}" "$image" postgres -c listen_addresses= >/dev/null
+    docker run -d --name "$rname" --network none -e POSTGRES_PASSWORD -v "$rname:$vdest" -v "$rname-work:$work" \
+    "$image" postgres "${safe_pg[@]}" >/dev/null
   wait_for "database start" bash -c "docker logs '$rname' 2>&1 | grep -q 'init process complete' && docker exec '$rname' pg_isready -q"
-  docker exec -u postgres "$rname" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
+  docker exec -u postgres -e PGOPTIONS="$su_opts" "$rname" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres \
     -c 'CREATE ROLE app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS' -c 'CREATE DATABASE app OWNER app'
-  docker exec -u postgres "$rname" bash -c '
-    d=$(mktemp -d /tmp/app-backup-dump.XXXXXX)
-    trap "rm -rf $d" EXIT
-    /opt/app-backup/walg ltr st get "$1" "$d/dump" && pg_restore --no-owner --role=app -U postgres -d app "$d/dump"
-  ' _ "$file"
+  # As app, not postgres: the dump is data the app role could have shaped, and --role is no security boundary.
+  docker exec -u postgres "$rname" pg_restore --no-owner --no-privileges -U app -d app "$work/dump"
+  docker exec -u 0 "$rname" rm -f "$work/dump"
   restored=1
-  rm -rf "$keydir"
-  echo "app-backup: restored from $file. Look at it: docker exec -it $rname psql -U postgres app"
+  echo "app-backup: restored from $file. Look at it: docker exec -it $rname psql -U app app"
   echo "app-backup: then app-backup promote, or app-backup discard"
 }
 
@@ -244,15 +309,21 @@ cmd_restore_dump() {
 
 promote_steps() {
   mkdir -p "$bsrc/$(dirname "$rel")"
+  # The server configuration comes from the live database, never from restored data.
+  local f i
+  for f in postgresql.conf postgresql.auto.conf pg_hba.conf pg_ident.conf; do
+    if [[ -e $vsrc/$rel/$f ]]; then cp -p "$vsrc/$rel/$f" "$rsrc/$rel/$f"; else rm -f "$rsrc/$rel/$f"; fi
+  done
   mv "$vsrc/$rel" "$bsrc/$rel"
   mv "$rsrc/$rel" "$vsrc/$rel"
   docker start "$db" >/dev/null
-  until docker exec "$db" pg_isready -q; do
-    [[ $(docker inspect -f '{{.State.Running}}' "$db") == true ]] || { docker logs --tail 20 "$db" >&2; return 1; }
+  for ((i = 0; ; i++)); do
+    docker exec "$db" pg_isready -q && break
+    [[ $(docker inspect -f '{{.State.Running}}' "$db") == true ]] && (( i < 900 )) || { docker logs --tail 20 "$db" >&2; return 1; }
     sleep 2
   done
   # The values are read inside the container: never in an argument, never in a server log.
-  docker exec -i -u postgres "$db" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'SQL'
+  docker exec -i -u postgres -e PGOPTIONS="$su_opts" "$db" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres <<'SQL'
 SET log_statement = 'none';
 SET log_min_error_statement = panic;
 SET log_min_duration_statement = -1;
@@ -261,6 +332,8 @@ SET log_min_duration_statement = -1;
 ALTER ROLE postgres PASSWORD :'pw';
 ALTER ROLE app PASSWORD :'apw';
 SQL
+  # The restored database ran without archiving, so the history of its new timeline never reached the store.
+  docker exec -u postgres "$db" bash -c 'for f in "$PGDATA"/pg_wal/*.history; do [[ -e $f ]] || continue; /opt/app-backup/walg pitr wal-push "$f"; done'
 }
 
 # Works out how far promote got from where the data is.
@@ -276,7 +349,7 @@ undo() {
 
 cmd_promote() {
   local ts rc
-  lock; need_db
+  lock; have_db
   docker container inspect "$rname" >/dev/null 2>&1 || die "there is no restored database: run restore first"
   recovered || die "the restored database is not running or still recovering"
   pgdata=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$db" | sed -n 's/^PGDATA=//p')
@@ -284,8 +357,9 @@ cmd_promote() {
     awk -v p="$pgdata/" 'index(p, $1 "/") == 1 && length($1) > n {n = length($1); d = $1; s = $2} END {print d, s}')
   [[ -n $pgdata && -n $vdest ]] || die "cannot find the data volume of the database"
   rel=${pgdata#"$vdest"/}
+  [[ $rel != "$pgdata" && -n $rel ]] || die "PGDATA is the root of its volume: promote cannot swap it"
   rsrc=$(docker volume inspect -f '{{.Mountpoint}}' "$rname")
-  docker exec "$db" sh -c '[ -n "$POSTGRES_PASSWORD" ] && [ -n "$APP_DB_PASSWORD" ]' ||
+  [[ $(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$db" | grep -cE '^(POSTGRES_PASSWORD|APP_DB_PASSWORD)=.') -eq 2 ]] ||
     die "the live container has no POSTGRES_PASSWORD or APP_DB_PASSWORD"
   ts=app-backup-before-$(date -u +%Y%m%d%H%M%S)
   docker volume create "$ts" >/dev/null
@@ -302,10 +376,12 @@ cmd_promote() {
   set -e
   if (( rc != 0 )); then
     undo
-    die "the restored database was not put live; the old one runs again"
+    docker volume rm "$ts" >/dev/null 2>&1 || true
+    docker start "$rname" >/dev/null 2>&1 || true
+    die "the restored database was not put live; the old one runs again, the restored one too (promote or discard)"
   fi
   docker rm -f "$rname" >/dev/null
-  docker volume rm "$rname" >/dev/null
+  docker volume rm -f "$rname" "$rname-work" >/dev/null
   echo "app-backup: promoted. The old data is in the volume $ts"
   do_base || die "promoted, but the new base backup failed: run app-backup base"
 }
@@ -313,7 +389,7 @@ cmd_promote() {
 cmd_discard() {
   lock
   docker rm -f "$rname" "$rname-fetch" >/dev/null 2>&1 || true
-  docker volume rm -f "$rname" >/dev/null
+  docker volume rm -f "$rname" "$rname-work" >/dev/null
 }
 
 cmd=${1:-}

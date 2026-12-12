@@ -10,14 +10,17 @@ argumentów procesów ani do dziennika.
 | `dump` | pełny zrzut teraz |
 | `status` | jeden wpis o stanie; kod 1 przy `status=fail` |
 | `list` | identyfikatory klastrów w B2, ich kopie bazowe i zrzuty |
-| `restore '<czas>' [--from <id>]` | baza obok żywej, w stanie z podanej chwili; klucz prywatny na stdin |
+| `restore '<czas>'\|latest [--from <id>]` | baza obok żywej, w stanie z podanej chwili albo (`latest`) z końca zarchiwizowanego WAL; klucz prywatny na stdin |
 | `restore-dump <plik> [--from <id>]` | baza obok żywej, z wybranego zrzutu; klucz prywatny na stdin |
 | `promote` | zamienia dane żywej bazy na odtworzone, zatrzymując ją i uruchamiając samodzielnie |
 | `discard` | usuwa odtworzoną bazę; żywa bez zmian |
 
 ## Zasady
 
-- `tick`, `base`, `dump`, `status` bez bazy na VPS-ie: wpis `app-backup: no database`, kod 0.
+- `tick`, `base`, `dump`, `status` bez bazy na VPS-ie: wpis `app-backup: no database`, kod 0. Baza zatrzymana albo
+  niejednoznaczna: `status=fail reason=db`; `tick` przy trwającym innym poleceniu: `status=fail reason=busy`.
+- `restore*`, `list` i `promote` działają też przy zatrzymanej żywej bazie (wtedy odtwarzanie jest najbardziej potrzebne).
+- `restore*` odmawia, gdy na dysku nie ma miejsca na dwukrotność danych żywej bazy plus 1 GiB.
 - Baza to kontener z etykietą `coolify.type=database` i katalogiem `$APP_BACKUP_HOME/mount` podpiętym jako
   `/opt/app-backup`. Więcej niż jeden: błąd.
 - Czas: `RRRR-MM-DD GG:MM:SS` w UTC albo z jawną strefą. Niezrozumiały lub przyszły czas: błąd przed zmianami.
@@ -26,9 +29,17 @@ argumentów procesów ani do dziennika.
 - `restore` wybiera najnowszą kopię bazową **zakończoną przed** podaną chwilą, a nie ostatnią. Brak takiej: błąd.
 - `restore*` nie zmienia żywej bazy i odmawia, gdy poprzednia odtworzona jeszcze istnieje.
 - Nieudane `restore*` pokazuje przyczynę z dziennika Postgresa i sprząta po sobie.
-- Odtworzona baza: kontener i wolumen `app-backup-restore`, bez wysyłania WAL, bez portów, z dostępem przez
-  `docker exec -it app-backup-restore psql -U postgres app`. Nigdy nie dopuszcza połączeń sieciowych bez hasła.
-- `promote`: stare dane trafiają do wolumenu `app-backup-before-<czas>`; hasła ról `postgres` i `app` są ustawiane na te ze
+- Dane w B2 mogą pochodzić od napastnika (klucz VPS-a może pisać). Dlatego klucz prywatny jest tylko w kontenerze
+  pobierającym, w którym nie działa Postgres ani `pg_restore`; odszyfrowane dane (kopia, WAL, zrzut) trafiają do wolumenu
+  `app-backup-restore-work`, a klucz znika, zanim cokolwiek z nich zostanie otwarte. Klucz leży w katalogu `root 0700`.
+- Odtworzona baza: kontener i wolumen `app-backup-restore`, `--network none`, bez klucza, bez `/opt/app-backup`, bez
+  wysyłania WAL. Ustawienia, których odtworzone dane nie zmienią: `shared_preload_libraries`, `session_preload_libraries`,
+  `local_preload_libraries` puste, `ssl=off`, `jit=off`. Dostęp: `docker exec -it app-backup-restore psql -U app app`.
+- `restore` pobiera WAL od kopii bazowej do godziny po podanej chwili (wszystkie osie czasu i ich historie).
+- `restore-dump`: `pg_restore` jako `app` (`--no-owner --no-privileges`), nie jako superuser.
+- Każda sesja superusera ma `event_triggers=off` i `search_path=pg_catalog`.
+- `promote`: `postgresql.conf`, `postgresql.auto.conf`, `pg_hba.conf` i `pg_ident.conf` pochodzą z żywej bazy, nie z kopii.
+  Pliki historii osi czasu trafiają do B2. Stare dane trafiają do wolumenu `app-backup-before-<czas>`; hasła ról `postgres` i `app` są ustawiane na te ze
   zmiennych kontenera żywej bazy, więc `DATABASE_URL` pozostaje ważny; na końcu nowa kopia bazowa. Błąd przed startem nowych
   danych przywraca stare.
 - Jednocześnie działa jedno polecenie zmieniające stan (blokada).

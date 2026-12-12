@@ -145,7 +145,7 @@ export APP_BACKUP_HOME="$AHOME"
 printf '%s\n%s\n%s\n%s\n' "$APP_PW" "$PG_PW" "$K1" "$K2" >"$TMP/secrets.txt"
 chmod 0600 "$TMP/secrets.txt"
 : >"$TMP/ps.hits"
-(while :; do ps -eo args= 2>/dev/null | grep -F -f "$TMP/secrets.txt" | grep -vE '^grep -|sh -c grep -rlF' >>"$TMP/ps.hits"; sleep 0.3; done) &
+(while :; do ps -eo args= 2>/dev/null | grep -F -f "$TMP/secrets.txt" | grep -vE '^grep -|sh -c grep -rlF|^xargs -0 -r grep' >>"$TMP/ps.hits"; sleep 0.3; done) &
 POLLER=$!
 
 # Baseline of tmpfs-like places for the leftover-file check (after gpg created its sockets).
@@ -277,7 +277,7 @@ restore_fails() {
   [[ $DUR -lt $max ]] || why+="took ${DUR}s "
   [[ $before == "$after" ]] || why+="containers/volumes/networks left behind "
   docker ps -a --format '{{.Names}}' | grep -qx "$RESTORE" && why+="restore container exists "
-  docker volume ls -q | grep -qx "$RESTORE" && why+="restore volume exists "
+  docker volume ls -q | grep -qxE "$RESTORE(-work)?" && why+="restore volume exists "
   [[ $fp0 == "$fp1" ]] || why+="live database changed "
   [[ -n "$OUT$ERR" ]] || why+="no message "
   leak_check "$name"
@@ -536,8 +536,10 @@ if [[ -n $rip ]]; then
   netpsql host "$rip" postgres "wrong$RND" "select 1"; b=$NRC
   netpsql host "$rip" app "" "select 1"; c=$NRC
   [[ $a -ne 0 && $b -ne 0 && $c -ne 0 ]] && pass "restored database refuses network logins without or with a wrong password" || fail "restored database network auth" "no-pw=$a wrong-pw=$b app-no-pw=$c"
+elif [[ "$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$RESTORE")" == none ]]; then
+  pass "restored database has no network at all"
 else
-  skip "restored database network auth" "no container IP"
+  fail "restored database network" "no IP, but not network none"
 fi
 
 # Restored cluster must not archive: it would be a new timeline in the live cluster's store.
@@ -661,6 +663,78 @@ if [[ "$(store_bases)" -gt $nb0 ]]; then pass "promote: a new base backup was ta
 fresh_status() { ab status; [[ $RC -eq 0 && "$(sf status)" == ok && "$(sf base_age_h)" == 0 ]]; }
 if wait_for 120 fresh_status; then pass "promote: status ok with a fresh base afterwards"; else fail "status after promote" "$(snip "$OUT $ERR")"; fi
 leak_check "after promote"
+
+# ================================================================ 9b. hostile data in the store
+# The VPS key can write to the store, so restored data may come from an attacker.
+tl="$(q "select timeline_id from pg_control_checkpoint()")"
+if [[ $tl -gt 1 ]] && [[ -n "$(find "$STORE/pitr/$ID" -name "$(printf '%08X' "$tl").history*" 2>/dev/null | head -1)" ]]; then
+  pass "promote: the history of the new timeline $tl is in the store"
+else
+  fail "promote: timeline history in the store" "timeline $tl, $(find "$STORE/pitr/$ID" -name '*.history*' | head -3 | tr '\n' ' ')"
+fi
+
+no_key_no_net() { # the restored container: no network, no key, no backup mount
+  local m n
+  n="$(docker inspect -f '{{.HostConfig.NetworkMode}}' "$RESTORE" 2>&1)"
+  m="$(docker inspect -f '{{range .Mounts}}{{.Destination}} {{end}}' "$RESTORE" 2>&1)"
+  [[ $n == none && $m != *app-backup-key* && " $m " != *" /opt/app-backup "* ]] || echo "network=$n mounts=$m"
+}
+
+# A dump shaped by the app role: a CHECK that escalates whenever the session user is a superuser.
+appq "create function hostile_chk(int) returns boolean language plpgsql as \$f\$
+begin
+  if (select rolsuper from pg_roles where rolname = session_user) then
+    execute 'reset role';
+    execute \$c\$copy (select 1) to program 'touch /tmp/app-backup-pwned'\$c\$;
+  end if;
+  return true;
+end \$f\$; create table hostile (x int check (hostile_chk(x))); insert into hostile values (1);" >/dev/null
+ab dump
+HOSTILE_DUMP="$(ls "$STORE/ltr/$ID" | sort | tail -1)"
+abk restore-dump "$HOSTILE_DUMP"
+why=""
+[[ $RC -eq 0 ]] || why+="rc=$RC $(snip "$OUT $ERR") "
+wait_for 60 ready_restore || why+="not ready "
+docker exec "$RESTORE" test -e /tmp/app-backup-pwned && why+="the dump ran a program as superuser "
+[[ "$(rq "select count(*) from hostile")" == 1 ]] || why+="hostile table data missing "
+[[ "$(rq "select tableowner from pg_tables where tablename='hostile'")" == app ]] || why+="restored objects not owned by app "
+w="$(no_key_no_net)"; [[ -z $w ]] || why+="$w "
+leak_check "hostile dump"
+[[ -z $why ]] && pass "restore-dump of a dump shaped by the app role: restored as app, no superuser code, no network, no key" || fail "hostile dump" "$why"
+ab discard
+appq "drop table hostile; drop function hostile_chk(int)" >/dev/null
+
+# A base backup whose configuration loads a library: the restored database must ignore it.
+q "alter system set session_preload_libraries = 'app_backup_no_such_library'" >/dev/null
+ab base
+q "alter system reset session_preload_libraries" >/dev/null
+switch_and_wait
+abk restore latest
+why=""
+[[ $RC -eq 0 ]] || why+="rc=$RC $(snip "$OUT $ERR") "
+wait_for 90 ready_restore || why+="sessions fail: the library from the restored configuration was loaded "
+w="$(no_key_no_net)"; [[ -z $w ]] || why+="$w "
+leak_check "hostile base"
+[[ -z $why ]] && pass "restore of a base whose configuration preloads a library: ignored, no network, no key" || fail "hostile base" "$why"
+ab discard
+docker volume ls -q | grep -qx "$RESTORE-work" && fail "discard removes the work volume" "app-backup-restore-work left" || pass "discard removes the work volume too"
+
+# ================================================================ 9c. latest, and a stopped live database
+q "insert into t values ('L_$RND')" >/dev/null
+switch_and_wait
+docker stop -t 60 "$DB" >/dev/null
+ab status
+why=""
+[[ $RC -ne 0 && "$(sf status)" == fail && "$(sf reason)" == db ]] || why+="status with a stopped database: rc=$RC $(snip "$OUT") "
+ab list; [[ $RC -eq 0 ]] && grep -qF "$ID" <<<"$OUT" || why+="list with a stopped database: $(snip "$OUT $ERR") "
+abk restore latest
+[[ $RC -eq 0 ]] || why+="restore latest: rc=$RC $(snip "$OUT $ERR") "
+wait_for 90 ready_restore || why+="not ready "
+[[ "$(rq "select count(*) from t where note='L_$RND'")" == 1 ]] || why+="the newest archived row is missing "
+leak_check "restore latest"
+[[ -z $why ]] && pass "with the live database stopped: status says reason=db, list works, restore latest has the newest archived data" || fail "stopped database and restore latest" "$why"
+ab discard
+docker start "$DB" >/dev/null; wait_for 60 ready_live
 
 # ================================================================ 10. secrets
 if ((${#LEAKS[@]} == 0)); then pass "private key leaves no trace after $LEAK_CHECKS command checks (files, tmpfs, docker inspect, volumes, APP_BACKUP_HOME)"; else fail "private key leaves no trace" "$(printf '%s; ' "${LEAKS[@]}")"; fi
