@@ -22,6 +22,14 @@ def uid():
     return uuid.uuid4().hex[:16]
 
 
+CLOCK = [0]
+
+
+def ts():  # Laravel's timestamp format; strictly increasing, so order is what Coolify's created_at would show
+    CLOCK[0] += 1
+    return f"2026-10-08T10:{CLOCK[0] // 60 % 60:02d}:{CLOCK[0] % 60:02d}.000000Z" if CLOCK[0] < 3600 else f"2026-10-08T11:00:00.{CLOCK[0]:06d}Z"
+
+
 def fresh():
     srv = lambda n, ip: {"name": n, "uuid": "srv-" + n, "ip": ip, "reachable": True, "usable": True}
     return {
@@ -212,7 +220,7 @@ def coolify(m, p, body, query):
             db["started_at"] = db.get("started_at") or "2026-10-08T10:00:00Z"
             return 200, {"deployments": [{"message": f"Database {db['name']} started.", "resource_uuid": db["uuid"], "deployment_uuid": None}]}
         a = find(st["apps"], body.get("uuid", ""), "Application") if isinstance(body, dict) else None
-        x = {"deployment_uuid": uid(), "application_uuid": a["uuid"], "status": "queued", "polls": 0}
+        x = {"deployment_uuid": uid(), "application_uuid": a["uuid"], "status": "queued", "polls": 0, "created_at": ts()}
         st["deps"].append(x)
         return 200, {"deployments": [{"message": f"Application {a['name']} deployment queued.",
                                       "resource_uuid": a["uuid"], "deployment_uuid": x["deployment_uuid"]}]}
@@ -399,7 +407,7 @@ def create_app(b):
     st["apps"].append(a)
     st["envs"][a["uuid"]] = []
     if b.get("instant_deploy"):
-        st["deps"].append({"deployment_uuid": uid(), "application_uuid": a["uuid"], "status": "queued", "polls": 0})
+        st["deps"].append({"deployment_uuid": uid(), "application_uuid": a["uuid"], "status": "queued", "polls": 0, "created_at": ts()})
     return {"uuid": a["uuid"], "domains": a["fqdn"]}
 
 
@@ -414,7 +422,7 @@ def create_db(b):
     find(st["projects"], b["project_uuid"], "Project")
     find([{"uuid": s["uuid"]} for s in st["servers"]], b["server_uuid"], "Server")
     d = {k: v for k, v in b.items() if k not in ("environment_name", "tags")}
-    d.update(uuid=uid(), status="exited:unhealthy", started_at=None, polls=0, is_public=b.get("is_public", False))
+    d.update(uuid=uid(), status="exited:unhealthy", started_at=None, polls=0, is_public=b.get("is_public", False), created_at=ts())
     if "postgres_conf" in b:
         d["postgres_conf"] = conf_decode(b["postgres_conf"])
     d.setdefault("image", "postgres:18-alpine")

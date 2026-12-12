@@ -375,6 +375,12 @@ sc_dbrecreated() { # database and DATABASE_URL deleted after a finished deployme
   vpass "recreated database: the app is complete again"
   ra third; dump
   [[ $RC -eq 0 && $(J '.deps|length') -eq 2 ]] && pass "recreated database: a later run deploys nothing" || fail "recreated database: rerun deployed" "rc=$RC deps=$(J '.deps|length')"
+  # cut off after the new database started, before the app was deployed: a rerun still deploys
+  seedmod '{dbs: [], dbstor: {}, dbenvs: {}, dbmeta: {}, envs: (.envs | map_values(map(select(.key != "DATABASE_URL"))))}'
+  ctl '{"deploy_result":"failed"}'; ra cut
+  ctl '{"deploy_result":"finished"}'; ra resume; dump
+  [[ $RC -eq 0 && $(J '.deps|length') -eq 4 && $(J '[.deps[]|select(.status=="finished")]|length') -eq 3 ]] \
+    && pass "recreated database, interrupted before the app deployed: the next run deploys it" || fail "recreated database: resume" "rc=$RC deps=$(J '[.deps[].status]|join(",")')"
 }
 sc_notready() { ctl '{"ready":503}'; ra r; [[ $RC -ne 0 ]] && pass "app address not answering: command fails (FR-008)" || fail "not ready must fail" "rc=0"; }
 sc_dbsick() { ctl '{"db_healthy":false}'; ra r; dump

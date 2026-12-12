@@ -17,11 +17,21 @@
       {{ new_app_deployments | selectattr('status', 'in', ['queued', 'in_progress'])
       | map(attribute='deployment_uuid') | list }}
 
-# Deploy when nothing has finished yet, or when this run stored a new DATABASE_URL (a recreated
-# database): Coolify hands environment variables to the container only at deploy time.
+- name: Deploy | the database
+  ansible.builtin.include_tasks: coolify_api.yml
+  vars:
+    coolify_server_call:
+      path: "/databases/{{ new_app_db_uuid }}"
+
+# Deploy when nothing has finished yet, or when the newest finished deployment is older than the database
+# (a recreated database, with a new DATABASE_URL): Coolify hands variables to the container only at deploy
+# time. Read from Coolify, not from this run, so a rerun after an interrupted run still redeploys.
 - name: Deploy | deploy now
   ansible.builtin.set_fact:
-    new_app_deploy_now: "{{ not new_app_deploy_done | bool or new_app_url_changed | default(false) | bool }}"
+    new_app_deploy_now: >-
+      {{ not new_app_deploy_done | bool
+      or (new_app_deployments | selectattr('status', 'equalto', 'finished') | map(attribute='created_at') | max)
+      < coolify_server_resp.json.created_at }}
 
 - name: Deploy | start a deployment
   ansible.builtin.include_tasks: coolify_api.yml
