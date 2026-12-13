@@ -36,6 +36,8 @@ fully offline - you just can't ship a new version until it's back.
 - `.github/workflows/app-ci.yml`: CI shared by every `app-*` repo through `@main`. A merge here changes CI in
   all apps at once. It never blocks deploys.
 - `ansible/new-app.yml`: adds an app (repo from `rootsher/app-template`, DNS, Coolify, webhook, first deploy).
+- `ansible/roles/backup/`: per-app database backups, run on each VPS. See `ansible/NOTES.md`; design in `specs/4-postgres-backups/`.
+- `terraform/`: state lives in B2, not on disk. See `terraform/NOTES.md`.
 
 ## Technology choices
 
@@ -44,9 +46,10 @@ Decided in chat (2026-06-15); implementation progress is tracked in the issues b
 - **Compute**: Hetzner Cloud VPS, one per app (CX23-class, ~€4.35/mo each as of 2026-12;
   Hetzner's API lists this tier as `cx23`, not `cx22` - confirmed against the live API
   while implementing issue #1).
-- **IaC**: Terraform provisions (VPS, Hetzner Cloud Firewall, network, B2 bucket); Ansible
-  configures what's installed on a VPS after creation (Docker, Grafana Alloy; see `ansible/`).
-  The backup agent (WAL-G/pgBackRest + its scheduler) comes in #4.
+- **IaC**: Terraform provisions (VPS, Hetzner Cloud Firewall, network, per-app B2 bucket and key); Ansible
+  configures what's installed on a VPS after creation (Docker, Grafana Alloy, backups; see `ansible/`).
+  Terraform state is a private B2 bucket (`example-terraform-state`), every version kept. B2 has no
+  conditional writes, so there is no state lock: never run two applies at once.
 - **CI/CD**: CI entirely on GitHub Actions (build/test), in each `app-*` repo. CD (the actual
   release) is triggered from `ops-stack`, which runs **Coolify** (self-hosted, free) as the
   single deploy orchestrator for every app - no per-VPS deploy tooling. Coolify is exposed to
@@ -56,8 +59,8 @@ Decided in chat (2026-06-15); implementation progress is tracked in the issues b
   `coolify/NOTES.md`.
 - **App VPS shape**: every `app-*` VPS runs the same baseline (Docker, Grafana Alloy, and a
   Coolify server entry reached over SSH; Coolify has no agent process on the VPS) regardless of
-  the app's internal stack. A shared Ansible playbook provides this baseline. The backup agent
-  joins it in #4. The apps themselves will usually (not necessarily) share one
+  the app's internal stack. A shared Ansible playbook provides this baseline, including the database
+  backup. The apps themselves will usually (not necessarily) share one
   internal stack: **Next.js + React + Node + Postgres**.
 - **Telemetry (logs + metrics)**: **Grafana Cloud** (hosted, free tier first: 10k active
   series, 50GB each logs/traces/profiles, 14-day retention). Self-hosting Grafana/Loki/Mimir
@@ -68,11 +71,14 @@ Decided in chat (2026-06-15); implementation progress is tracked in the issues b
   - adding app N+1 needs zero manual Grafana work. Logs are read from journald (container logs
   included, via Docker's journald driver); host metrics only, since each VPS runs one app.
 - **Backups (PITR + LTR)**: **Backblaze B2**, deliberately off-Hetzner for real
-  disaster-recovery isolation (a Hetzner-side incident must not take out backups too). WAL-G
-  or pgBackRest for continuous WAL archiving (PITR) plus periodic full dumps with a lifecycle
-  policy (LTR). B2 over Cloudflare R2: the backup workload's low, infrequent-restore egress
-  profile stays inside B2's free-egress-up-to-3x-storage allowance, so B2's cheaper per-GB
-  storage wins here.
+  disaster-recovery isolation. Each app's VPS runs **WAL-G 3.0.9** (pinned: from 3.0.10 base
+  backups to B2 fail, [wal-g#2874](https://github.com/wal-g/wal-g/issues/2874)) against its own
+  private bucket `example-app-<name>`. Continuous WAL archiving gives point-in-time recovery for
+  14 days; a `pg_dump` runs weekly and is kept 12 months. Retention is enforced by B2 lifecycle
+  rules, not by the VPS. The VPS key can write but never delete. Everything is encrypted with one
+  GPG key pair; the private key lives only in KeePassXC. pgBackRest was rejected: it enforces
+  retention itself, so it needs delete rights. B2 over Cloudflare R2: restore egress stays inside
+  B2's free allowance and storage is cheaper.
 - **Network security - layered, not either/or**: Hetzner Cloud Firewall (network perimeter:
   SSH restricted to the owner's IP, internal ports never public) + Cloudflare (L7 WAF/DDoS in
   front of each app's public domain). Ports 80/443 accept only Cloudflare's IP ranges, so the
@@ -101,7 +107,15 @@ app/database running to back up). The #3/#5 code is verified live on `demo` (202
 and merged in PR #10.
 
 Issue #9 (`rootsher/app-template`, shared CI, `ansible/new-app.yml`) is verified live on `demo`
-(2026-10-08): `app-demo` now runs on the template with a Postgres database. Next is #4 (backups).
+(2026-10-08): `app-demo` runs on the template with a Postgres database, backed up since 2026-12-13.
+
+Issue #4 is implemented on branch `issue-4`: Terraform state in B2, per-app buckets and keys, the
+backup role, `app-backup` on the VPS, and the plain `app` database role. Live checks on `demo` are
+recorded in `specs/4-postgres-backups/quickstart.md` (2026-12-13): backups to B2, point-in-time and dump restores,
+the limits of the VPS key, and backups with Coolify stopped for over an hour all verified.
+
+Decisions are recorded in `docs/adr/` (one file each, English); history in `CHANGELOG.md`. A new architecture,
+security or operations decision gets a new ADR; a changed one marks the old ADR superseded.
 
 Deliberately deferred, not in scope yet: Cloudflare Access on the tunnel, Authenticated Origin Pulls, WAF rules beyond Cloudflare's managed defaults,
 per-app alerting, automated backup audits/restore-drills. Revisit once the above five are

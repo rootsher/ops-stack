@@ -52,8 +52,8 @@
 ## Phase 7: Dokumentacja i przegląd
 
 - [X] T020 [P] Panel backupu w grafana/app-dashboard.json i reguły w ansible/tests/offline.sh; **Operator** importuje dashboard
-- [ ] T021 [P] SETUP.md, APP_CONTRACT.md, NOTES.md, terraform/NOTES.md, ansible/NOTES.md
-- [ ] T022 Przegląd kodu i bezpieczeństwa całej zmiany, poprawki, pełne ansible/tests/offline.sh
+- [x] T021 [P] SETUP.md, APP_CONTRACT.md, NOTES.md, terraform/NOTES.md, ansible/NOTES.md
+- [x] T022 Przegląd kodu i bezpieczeństwa całej zmiany, poprawki, pełne ansible/tests/offline.sh
 
 ## Dependencies
 
