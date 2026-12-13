@@ -1,26 +1,34 @@
-# Handoff: 4-postgres-backups, 2026-10-08
+# Handoff: 4-postgres-backups, 2026-12-13
 
-## What was done
+## Co zrobiono
 
-- T002-T008: stan Terraform jest w B2, a `demo` ma bucket `example-app-demo` i klucz `app-demo-vps` bez prawa kasowania.
-  Wyniki: `quickstart.md`, kroki 1 i 2.
-- `terraform` i `ansible/inventory.sh` działają na nowym stanie.
+- Wszystkie zadania T001-T022 w `tasks.md` są zamknięte. PR [#13](https://github.com/rootsher/ops-stack/pull/13), gałąź `issue-4`.
+- Na `demo` działa nowa baza z kopiami w B2 (`example-app-demo`), rola `app` i timer `app-backup`. Stara baza bez kopii
+  usunięta (dane próbne).
+- Próby na żywo (`quickstart.md`, kroki 1-8): stan Terraform w B2, kopie, odtworzenie do chwili i ze zrzutu, granice
+  klucza VPS-a, rola `app`, praca przy wyłączonym Coolify.
+- Po przeglądzie kodu i audycie bezpieczeństwa: odtwarzanie traktuje dane z B2 jak niezaufane (`82668e9`), `alloy` na
+  uid 64990 (`dd91ec5`), ponowny deploy apki z dat w Coolify (`f3ede27`), `prevent_destroy` na bucketach (`f60ae91`),
+  blokada w `APP_BACKUP_HOME` (`46b7a3a`).
+- Dokumentacja: `SETUP.md`, `APP_CONTRACT.md`, pliki `NOTES.md`, nowe `README.md`, `CHANGELOG.md`, `docs/adr/` (14 ADR).
 
-## Decisions made this session
+## Decyzje z tej sesji
 
-- Retencja: 14 dni do chwili, tygodniowe zrzuty przez 12 miesięcy. Apka łączy się zwykłą rolą, nie superuserem.
-- WAL-G 3.0.9, nie nowszy: od 3.0.10 kopie bazowe nie działają z B2 (wal-g#2874).
-- Szyfrowanie jedną parą GPG dla wszystkich apek; klucz prywatny tylko w KeePassXC.
+- Klucz prywatny nigdy nie trafia do kontenera z Postgresem ani `pg_restore`; odtworzona baza bez sieci (audyt: przejęty
+  VPS mógł podrzucić kopię, która wykradłaby klucz).
+- `restore latest` dla utraconego VPS-a (do końca zarchiwizowanego WAL).
+- ADR-y po angielsku, README i CHANGELOG po polsku (jak reszta dokumentacji dla operatora).
+- Niezależne sprawdzanie bucketów (ukryte i nadpisane pliki) poza tym PR: propozycja osobnego issue w opisie PR.
 
-## Gate state
+## Stan bramki
 
-`approvals.plan: approved`, `stage: implementing`.
+`status.yaml`: `approvals.plan: approved`, `stage: handed-off`.
 
-## What did not work or is blocked
+## Co nie działa albo czeka
 
-- T001 (WAL-G 3.0.9 z PostgreSQL 18 na PC): polecenie trzy razy zablokowała kontrola uprawnień. Część backupowa
-  (T009 i dalej) czeka na wynik.
+- Operator: ponowny import `grafana/app-dashboard.json` po merge (zmieniony opis panelu "Backup").
+- Issue na niezależny monitoring bucketów nie zostało założone, czeka na decyzję operatora.
 
-## Next step
+## Następny krok
 
-Uruchomić T001, gdy operator na to pozwoli. Od wyniku zależy reszta (T009-T022).
+Przegląd i merge PR #13 przez operatora.
