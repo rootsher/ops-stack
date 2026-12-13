@@ -88,3 +88,8 @@ apki przeszły: tabele `drizzle.__drizzle_migrations` i `public.notes` należą 
 ## 8. Niezależność
 
 Zatrzymać Coolify na PC na ponad godzinę, zapisać dane w apce. Oczekiwane: nowe pliki WAL w B2 i `status=ok`.
+
+**Wynik 2026-12-13**: Coolify zatrzymane od 13:24 do 14:38 UTC (panel nie odpowiadał). Co 10 minut zapis w bazie apki:
+WAL archiwizowany dalej (od `...0E` do `...1A`, ostatni o 14:27), `status=ok` w każdym pomiarze. Usługa timera uruchomiona przy
+wyłączonym Coolify: `Result=success`, `status=ok`. Przebieg timera o 14:01 odmówił, bo blokadę trzymał równoległy test
+akceptacyjny; blokada jest teraz osobna dla każdego `APP_BACKUP_HOME`.
