@@ -11,7 +11,8 @@ now=$(date +%s)
 su_opts='-c event_triggers=off -c search_path=pg_catalog'
 
 die() { echo "app-backup: $*" >&2; exit 1; }
-lock() { exec 9>/run/lock/app-backup.lock; flock -n 9 || die "another app-backup command is running"; }
+# One lock per APP_BACKUP_HOME: the acceptance test, with its own home, never blocks the real timer.
+lock() { exec 9>"$home/lock"; flock -n 9 || die "another app-backup command is running"; }
 
 # The database is the one container with the Coolify label and this mount.
 find_db() {
@@ -103,7 +104,7 @@ fail_db() { echo "app-backup status=fail reason=$1 db=none wal_pending=-1 wal_ol
 status_db() { # [lock]
   local n
   if [[ ${1:-} == lock ]]; then
-    exec 9>/run/lock/app-backup.lock
+    exec 9>"$home/lock"
     flock -n 9 || fail_db busy "another app-backup command is running (a restore?)"
   fi
   n=$(for c in $(docker ps -aq --filter label=coolify.type=database); do docker inspect -f '{{range .Mounts}}{{if eq .Destination "/opt/app-backup"}}{{.Source}}{{end}}{{end}}' "$c"; echo; done | grep -cxF "$mount" || true)
