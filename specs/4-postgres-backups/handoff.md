@@ -18,7 +18,10 @@
   VPS mógł podrzucić kopię, która wykradłaby klucz).
 - `restore latest` dla utraconego VPS-a (do końca zarchiwizowanego WAL).
 - ADR-y po angielsku, README i CHANGELOG po polsku (jak reszta dokumentacji dla operatora).
-- Niezależne sprawdzanie bucketów (ukryte i nadpisane pliki) poza tym PR: propozycja osobnego issue w opisie PR.
+- Niezależny audyt bucketów zrobiony w tym PR: `.github/workflows/backup-audit.yml` co 6 h, klucz B2 `backup-audit` tylko do
+  listowania (Terraform), sekrety repo `B2_AUDIT_KEY_ID`/`B2_AUDIT_KEY`. Przebieg na PR: `ok`.
+- Repo publiczne: brak sekretów w plikach i historii; przy publicznym repo zaplanowany audyt wyłącza się po 60 dniach
+  bez commitów (do dodania mechanizm podtrzymania, jeśli operator zmieni widoczność).
 
 ## Stan bramki
 
@@ -27,7 +30,6 @@
 ## Co nie działa albo czeka
 
 - Operator: ponowny import `grafana/app-dashboard.json` po merge (zmieniony opis panelu "Backup").
-- Issue na niezależny monitoring bucketów nie zostało założone, czeka na decyzję operatora.
 
 ## Następny krok
 
