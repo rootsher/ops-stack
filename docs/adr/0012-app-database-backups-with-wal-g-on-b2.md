@@ -17,6 +17,9 @@ backups must survive a Hetzner incident and a fully compromised VPS, and must no
 - The VPS key can list, read and write in its own bucket only. It cannot delete versions or change rules (tested), so
   an attacker can at most hide or overwrite files, which the operator recovers within 14 days.
 - Restores (`app-backup restore`, `restore-dump`) build a database next to the live one; `promote` swaps it in.
+- A scheduled GitHub Actions workflow (`backup-audit.yml`) with a list-only key checks every bucket from outside:
+  files hidden earlier than the rules would, overwrites with other content, changed rules, stale backups. A failed
+  run e-mails the owner, so the 14 days to recover hidden files start when it happens, not when someone notices.
 Details: `specs/4-postgres-backups/research.md`.
 
 ## Consequences

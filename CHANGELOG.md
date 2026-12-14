@@ -16,6 +16,8 @@ Wszystkie istotne zmiany w tym repozytorium. Format: [Keep a Changelog](https://
 - Terraform: osobny prywatny bucket `example-app-<nazwa>` i klucz bez prawa kasowania dla każdej apki; retencję
   egzekwują reguły cyklu życia B2.
 - Panel "Backup" w dashboardzie Grafany.
+- Audyt kopii z zewnątrz (`.github/workflows/backup-audit.yml`, co 6 godzin): kluczem tylko do listowania wykrywa
+  przedwcześnie ukryte i nadpisane pliki, zmienione reguły retencji i stare kopie, niezależnie od VPS-a i PC.
 - Procedury w `SETUP.md`: pomyłka w danych, stary stan, utracony VPS, przejęty VPS.
 - `README.md`, ten changelog i [ADR-y](docs/adr/).
 

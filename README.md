@@ -90,7 +90,8 @@ flowchart LR
 ```
 
 Klucz B2 na VPS-ie może tylko czytać i zapisywać. Nie usunie kopii ani nie zmieni reguł retencji, więc przejęty serwer
-nie zniszczy historii. Szczegóły: [ADR-0012](docs/adr/0012-app-database-backups-with-wal-g-on-b2.md).
+nie zniszczy historii. Co 6 godzin GitHub Actions sprawdza buckety z zewnątrz (`backup-audit.yml`) i alarmuje, gdy coś
+ukryto, nadpisano albo kopie przestały powstawać. Szczegóły: [ADR-0012](docs/adr/0012-app-database-backups-with-wal-g-on-b2.md).
 
 ## Szybki start
 
@@ -136,7 +137,7 @@ Najczęstsze czynności:
 ├── coolify/              compose Coolify i tunelu, ustawienia Dockera, testy konfiguracji
 ├── backup/               codzienna kopia bazy Coolify (restic -> B2) i jej odtworzenie
 ├── grafana/              wspólny dashboard apek
-├── .github/workflows/    app-ci.yml, wspólne CI wszystkich app-*
+├── .github/workflows/    app-ci.yml (wspólne CI app-*), backup-audit.yml (audyt kopii z zewnątrz)
 ├── specs/                specyfikacja, plan, research i wyniki prób każdej zmiany
 ├── docs/adr/             decyzje architektoniczne
 ├── SETUP.md              odtworzenie wszystkiego od zera

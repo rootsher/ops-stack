@@ -118,5 +118,5 @@ Decisions are recorded in `docs/adr/` (one file each, English); history in `CHAN
 security or operations decision gets a new ADR; a changed one marks the old ADR superseded.
 
 Deliberately deferred, not in scope yet: Cloudflare Access on the tunnel, Authenticated Origin Pulls, WAF rules beyond Cloudflare's managed defaults,
-per-app alerting, automated backup audits/restore-drills. Revisit once the above five are
+per-app alerting, automated restore drills. (Backup buckets are audited from GitHub Actions, `backup-audit.yml`.) Revisit once the above five are
 done and a real app exists to test them against.

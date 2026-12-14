@@ -187,6 +187,9 @@ rm -f /dev/shm/app-backup-private.asc
 
 ### Przejęty VPS
 
+Sygnał z zewnątrz: workflow `backup-audit` (GitHub Actions, co 6 godzin) kończy się błędem i GitHub wysyła maila, gdy
+plik w buckecie został ukryty wcześniej, niż robią to reguły, nadpisany inną treścią, albo gdy kopie przestały powstawać.
+
 Klucz B2 z VPS-a może tylko listować, czytać i zapisywać pliki w buckecie apki. Nie może trwale usunąć kopii.
 Może za to ukryć albo nadpisać plik, a także **dopisać fałszywą kopię** (klucz publiczny jest na VPS-ie). Ukryte pliki
 B2 usuwa po 14 dniach, więc **masz 14 dni na przywrócenie**. Kolejność ma znaczenie:
@@ -219,6 +222,7 @@ B2 usuwa po 14 dniach, więc **masz 14 dni na przywrócenie**. Kolejność ma zn
 | Hetzner API | Read & Write | `terraform/terraform.tfvars` | według panelu | nie działa Terraform |
 | B2 `terraform-admin` | wszystkie buckety, `Read and Write` | `terraform/terraform.tfvars` | bez terminu | nie działa Terraform; nigdy na VPS |
 | B2 `terraform-state` | tylko `example-terraform-state`: listowanie, odczyt, zapis (bez kasowania) | `~/.config/ops-stack/b2-credentials` | bez terminu | nie działa `terraform` ani `inventory.sh` |
+| B2 `backup-audit` | wszystkie buckety: tylko listowanie nazw i wersji | sekrety repo `B2_AUDIT_KEY_ID`, `B2_AUDIT_KEY` (z `terraform output backup_audit_key`) | bez terminu | audyt kopii (`backup-audit.yml`) kończy się błędem |
 | B2 `app-<nazwa>-vps` | tylko `example-app-<nazwa>`: listowanie, odczyt, zapis (bez kasowania) | stan Terraform, `/opt/app-backup/mount/walg.env` na VPS | bez terminu | backup tej apki zgłasza `reason=storage` |
 | GitHub `gh` | logowanie operatora | keyring | nie dotyczy | nie działa `new-app.yml` |
 
