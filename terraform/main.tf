@@ -34,3 +34,10 @@ module "backup" {
 
   app_name = each.key
 }
+
+# The backup audit (.github/workflows/backup-audit.yml) runs on GitHub, away from every VPS and from this PC. It only
+# lists file names and versions: no reading, writing or deleting, no bucket settings.
+resource "b2_application_key" "audit" {
+  key_name     = "backup-audit"
+  capabilities = ["listBuckets", "listFiles"]
+}

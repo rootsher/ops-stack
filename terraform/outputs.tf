@@ -19,3 +19,12 @@ output "backups" {
     }
   }
 }
+
+output "backup_audit_key" {
+  description = "List-only B2 key for the backup audit on GitHub Actions (secrets B2_AUDIT_KEY_ID, B2_AUDIT_KEY)."
+  sensitive   = true
+  value = {
+    key_id = b2_application_key.audit.application_key_id
+    key    = b2_application_key.audit.application_key
+  }
+}
