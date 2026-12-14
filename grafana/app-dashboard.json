@@ -490,6 +490,43 @@
       ]
     },
     {
+      "id": 12,
+      "title": "Backup",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "${logs}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 24,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${logs}"
+          },
+          "expr": "{app=\"$app\",job=\"vps\",source=\"system\"} |= \"app-backup status\"",
+          "legendFormat": ""
+        }
+      ],
+      "description": "One entry per hour. status=fail names the reason: wal, base, dump, storage, db (database stopped or ambiguous) or busy (another app-backup command, e.g. a restore). No entries: the backup timer does not run."
+    },
+    {
       "id": 10,
       "title": "Log lines by level",
       "type": "timeseries",
@@ -499,7 +536,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 20,
+        "y": 25,
         "w": 24,
         "h": 5
       },
@@ -533,7 +570,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 25,
+        "y": 30,
         "w": 24,
         "h": 14
       },

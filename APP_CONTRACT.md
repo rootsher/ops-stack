@@ -15,6 +15,7 @@ samych ramach: jedna apka, jeden VPS, deploy po pushu do `main`. Framework i ję
 | `GET /api/ready` | 200, gdy apka może obsługiwać ruch (z bazą: gdy baza odpowiada), inaczej 503. Bez szczegółów błędu, `Cache-Control: no-store` |
 | Obraz | zawiera `wget` lub `curl` (Coolify sprawdza stan z wnętrza kontenera); proces bez roota |
 | Konfiguracja | tylko zmienne środowiskowe. Baza: `DATABASE_URL` w postaci `postgres://...`, PostgreSQL 18, bez TLS, w sieci wewnętrznej |
+| Rola bazy | `app`: zwykła rola, bez superusera, właściciel bazy `app`. Bez `CREATE EXTENSION` niezaufanych rozszerzeń, bez `COPY ... PROGRAM`, `ALTER SYSTEM` i odczytu plików serwera. Migracje działają z tą rolą |
 | Start | najpierw migracje, potem serwer. Błąd migracji lub brak wymaganej zmiennej kończy proces kodem różnym od 0. Całość do ok. 3 minut |
 | Zatrzymanie | reaguje na `SIGTERM` (serwer uruchamiany przez `exec`) |
 | Sesje | ciasteczka z prefiksem `__Host-`, bez `Domain`; przy zmianach danych sprawdzany `Origin`. Wszystkie apki są pod `example.com`, więc dla przeglądarki to jedna witryna |
@@ -51,10 +52,12 @@ bazy. CI sprawdza też obraz: oba endpointy, brak roota, błąd startu przy zły
    razie czysty szablon.
 4. Dodać w Coolify pozostałe zmienne apki. Sekrety tylko jako runtime, nie build.
 5. Dane: import przez SSH na VPS do kontenera bazy, przed pierwszym pushem kodu apki. Baza nie jest
-   publiczna. Szablon utworzył w niej tabelę `notes` i schemat `drizzle`; najpierw je usunąć.
+   publiczna. Import jako rola `app`, nie `postgres`. Szablon utworzył w niej tabelę `notes` i schemat `drizzle`;
+   najpierw je usunąć.
 6. W sklonowanym nowym repo zastąpić pliki szablonu kodem apki, zachować `.github/workflows/ci.yml` i zrobić
    push do `main`. Historia starego repo zostaje w starym repo.
 7. Sprawdzić `https://<nazwa>-app.example.com/api/ready`, potem dodać w Coolify i Cloudflare własną domenę.
    Rekord musi iść przez proxy Cloudflare, bo zapora VPS wpuszcza tylko ruch z Cloudflare.
 
-Backup bazy powstanie dopiero w #4. Do tego czasu nie przenosić apek z danymi, których nie można stracić.
+Baza jest kopiowana (PITR i zrzuty) przez VPS, niezależnie od `ops-stack`. Odtworzenie: [SETUP.md](SETUP.md), sekcja
+"Odtworzenie bazy apki". Pliki na dysku kontenera, także wolumeny dodane ręcznie w Coolify, nie są kopiowane.

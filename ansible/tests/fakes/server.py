@@ -8,7 +8,7 @@ unknown request fields are rejected with 422 like Coolify does (field lists in c
 Test-only endpoints: /__state /__ctl /__seed /__reset.
 usage: server.py PORT_FILE COOLIFY_TOKEN CLOUDFLARE_TOKEN TMPDIR
 """
-import json, os, re, subprocess, sys, threading, uuid
+import base64, json, os, re, secrets, string, subprocess, sys, threading, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
@@ -22,6 +22,14 @@ def uid():
     return uuid.uuid4().hex[:16]
 
 
+CLOCK = [0]
+
+
+def ts():  # Laravel's timestamp format; strictly increasing, so order is what Coolify's created_at would show
+    CLOCK[0] += 1
+    return f"2026-10-08T10:{CLOCK[0] // 60 % 60:02d}:{CLOCK[0] % 60:02d}.000000Z" if CLOCK[0] < 3600 else f"2026-10-08T11:00:00.{CLOCK[0]:06d}Z"
+
+
 def fresh():
     srv = lambda n, ip: {"name": n, "uuid": "srv-" + n, "ip": ip, "reachable": True, "usable": True}
     return {
@@ -33,6 +41,7 @@ def fresh():
                                                              "private": False, "default_branch": "main"}},
         "redirects": {}, "gh_keys": {}, "hooks": {},
         "projects": [], "keys": [], "apps": [], "dbs": [], "envs": {}, "deps": [],
+        "dbstor": {}, "dbenvs": {}, "dbmeta": {},  # per database uuid: storages, env variables, what the first start saw
     }
 
 
@@ -74,7 +83,7 @@ def pub(o, hide=()):
 
 # ---------------------------------------------------------------- Coolify
 APP_HIDE = ("manual_webhook_secret_github", "private_key_id")
-DB_HIDE = ("postgres_password", "pw_effective", "internal_db_url", "external_db_url", "polls")
+DB_HIDE = ("postgres_password", "pw_effective", "postgres_conf", "internal_db_url", "external_db_url", "polls")
 
 
 def find(lst, u, what):
@@ -158,6 +167,14 @@ def coolify(m, p, body, query):
                    strs=["key", "value"])
         if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", body["key"]):
             raise Err(422, {"message": "Validation failed.", "errors": {"key": "invalid"}})
+        if m == "PATCH":  # 201 and 404 as in ApplicationsController::update_env_by_uuid
+            e = next((e for e in envs if e["key"] == body["key"] and e.get("is_preview", False) == body.get("is_preview", False)), None)
+            if not e:
+                raise Err(404, {"message": "Environment variable not found."})
+            e.update({k: v for k, v in body.items() if k not in ("key", "is_preview")})
+            return 201, pub(e, ("value", "real_value"))
+        if m != "POST":
+            raise Err(404, {"message": "Not found."})
         if any(e["key"] == body["key"] and e.get("is_preview", False) == body.get("is_preview", False) for e in envs):
             raise Err(409, {"message": "Environment variable already exists. Use PATCH request to update it."})
         e = dict(body, uuid=uid())
@@ -165,6 +182,15 @@ def coolify(m, p, body, query):
         e.setdefault("is_buildtime", True)
         envs.append(e)
         return 201, {"uuid": e["uuid"]}
+    r = re.fullmatch(r"/applications/([\w-]+)/envs/([\w-]+)", p)
+    if m == "DELETE" and r:
+        envs = st["envs"].get(find(st["apps"], r.group(1), "Application")["uuid"], [])
+        e = find(envs, r.group(2), "Environment variable")
+        envs.remove(e)
+        return 200, {"message": "Environment variable deleted."}
+    r = re.fullmatch(r"/databases/([\w-]+)/(storages|envs)(?:/([\w-]+))?", p)
+    if r:
+        return db_sub(m, find(st["dbs"], r.group(1), "Database"), r.group(2), r.group(3), body)
     if p == "/databases" and m == "GET":
         return 200, [pub(d, DB_HIDE) for d in st["dbs"]]
     if p == "/databases/postgresql" and m == "POST":
@@ -180,7 +206,8 @@ def coolify(m, p, body, query):
         need_fields(body, FIELDS["pg_update"])
         want_types(body, bools=["is_public", "instant_deploy"])
         pw_check(body)
-        d.update(body)
+        id_check(body)
+        d.update(body, **({"postgres_conf": conf_decode(body["postgres_conf"])} if "postgres_conf" in body else {}))
         return 200, {"message": "Database updated."}
     r = re.fullmatch(r"/databases/([\w-]+)/start", p)
     if m == "POST" and r:
@@ -193,7 +220,7 @@ def coolify(m, p, body, query):
             db["started_at"] = db.get("started_at") or "2026-10-08T10:00:00Z"
             return 200, {"deployments": [{"message": f"Database {db['name']} started.", "resource_uuid": db["uuid"], "deployment_uuid": None}]}
         a = find(st["apps"], body.get("uuid", ""), "Application") if isinstance(body, dict) else None
-        x = {"deployment_uuid": uid(), "application_uuid": a["uuid"], "status": "queued", "polls": 0}
+        x = {"deployment_uuid": uid(), "application_uuid": a["uuid"], "status": "queued", "polls": 0, "created_at": ts()}
         st["deps"].append(x)
         return 200, {"deployments": [{"message": f"Application {a['name']} deployment queued.",
                                       "resource_uuid": a["uuid"], "deployment_uuid": x["deployment_uuid"]}]}
@@ -215,7 +242,16 @@ def coolify(m, p, body, query):
 
 
 def start_db(d):
-    d.setdefault("pw_effective", d["postgres_password"])  # only the first start initialises the data directory
+    if d["uuid"] not in S["dbmeta"]:  # only the first start initialises the data directory and runs /docker-entrypoint-initdb.d
+        stor = dbstor(d)
+        envs = {e["key"]: e.get("value") for e in S["dbenvs"].get(d["uuid"], [])}
+        mounts = {f["mount_path"]: f for f in stor["file"]}
+        init = mounts.get("/docker-entrypoint-initdb.d/10-app-role.sh")
+        S["dbmeta"][d["uuid"]] = {"envs": envs, "conf": d.get("postgres_conf"), "user": d.get("postgres_user"), "db": d.get("postgres_db"),
+                                  "mounts": sorted(mounts), "backup_mount": mounts.get("/opt/app-backup"), "init_script": init,
+                                  # what init-app-role.sh would have done: the role gets the password the variable had right then
+                                  "app_role_password": envs.get("APP_DB_PASSWORD") if init else None}
+    d.setdefault("pw_effective", d["postgres_password"])
     d.update(status="starting:unhealthy", polls=0)
 
 
@@ -223,6 +259,117 @@ def pw_check(body):
     pw = body.get("postgres_password")
     if pw is not None and (not isinstance(pw, str) or not pw or len(pw) > 128 or PW_BAD.search(pw)):
         raise Err(422, {"message": "Validation failed.", "errors": {"postgres_password": "unsafe characters"}})
+
+
+def id_check(body):  # ValidationPatterns::databaseIdentifierRules
+    for f in ("postgres_user", "postgres_db"):
+        v = body.get(f)
+        if v is not None and (not isinstance(v, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,62}", v)):
+            raise Err(422, {"message": "Validation failed.", "errors": {f: "invalid database identifier"}})
+
+
+def conf_decode(v):  # isBase64Encoded() + UTF-8 check; the stored value is the decoded text
+    try:
+        raw = base64.b64decode(v, validate=True) if isinstance(v, str) else None
+        if raw is None or base64.b64encode(raw).decode() != v:
+            raise ValueError
+        return raw.decode("utf-8")
+    except ValueError:
+        raise Err(422, {"message": "Validation failed.", "errors": {"postgres_conf": "The postgres_conf should be base64 encoded."}})
+
+
+def dbstor(d):  # creating a PostgreSQL database in Coolify also creates its data volume (image postgres:18 -> /var/lib/postgresql)
+    return S["dbstor"].setdefault(d["uuid"], {"persistent": [
+        {"uuid": uid(), "name": "postgres-data-" + d["uuid"], "mount_path": "/var/lib/postgresql", "host_path": None,
+         "resource_type": "App\\Models\\StandalonePostgresql"}], "file": []})
+
+
+def host_path(p, ctx, directory=False, host_file=False):  # LocalFileVolume::resolveHostPath / validateHostFileMountPath
+    bad = re.search(r"[`|&;<>\n\r\t\\\x00]|\$[({]", p)
+    if bad:
+        raise Err(422, {"message": "Validation failed.", "errors": {"fs_path" if not host_file else "mount_path": f"Invalid {ctx}: forbidden character"}})
+    p = p.strip()
+    if p.startswith("~") or (host_file and not p.startswith("/")):
+        raise Err(422, {"message": "Validation failed.", "errors": {"fs_path": f"Invalid {ctx}: must be an absolute path"}})
+    if not p.startswith("/"):
+        p = "/data/coolify/databases/x/" + p  # relative: inside the resource directory
+    if any(x in (".", "..") for x in p.split("/")):
+        raise Err(422, {"message": "Validation failed.", "errors": {"fs_path": f"Invalid {ctx}: '.' and '..' segments are not allowed"}})
+    p = re.sub(r"/+", "/", p)
+    if p == "/" or (host_file and p.endswith("/")):
+        raise Err(422, {"message": "Validation failed.", "errors": {"fs_path": f"Invalid {ctx}"}})
+    return p.rstrip("/") if directory else p
+
+
+def db_sub(m, d, what, sub, body):  # /databases/<uuid>/storages and /databases/<uuid>/envs
+    if what == "storages":
+        stor = dbstor(d)
+        if m == "GET":  # file content stays hidden without read:sensitive
+            return 200, {"persistent_storages": stor["persistent"], "file_storages": [pub(f, ("content",)) for f in stor["file"]]}
+        if m != "POST":
+            raise Err(404, {"message": "Not found."})
+        need_fields(body, ["type", "name", "mount_path", "content", "is_directory", "is_host_file", "fs_path"], ["type", "mount_path"])
+        want_types(body, bools=["is_directory", "is_host_file"], strs=["type", "name", "mount_path", "content", "fs_path"])
+        errs = {}
+        if body["type"] not in ("persistent", "file"):
+            errs["type"] = "must be persistent or file"
+        if "name" in body and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]*", body["name"]):
+            errs["name"] = "invalid"
+        if errs:
+            raise Err(422, {"message": "Validation failed.", "errors": errs})
+        mount = re.sub(r"/+", "/", "/" + body["mount_path"].strip())
+        if any(x in (".", "..") for x in mount.split("/")):
+            raise Err(422, {"message": "Validation failed.", "errors": {"mount_path": "relative path segments are not allowed"}})
+        if body["type"] == "persistent":
+            if not body.get("name"):
+                raise Err(422, {"message": "Validation failed.", "errors": {"name": "The name field is required for persistent storages."}})
+            bad = {f: f"Field '{f}' is not valid for type 'persistent'." for f in ("content", "is_directory", "is_host_file", "fs_path") if f in body}
+            if bad:
+                raise Err(422, {"message": "Validation failed.", "errors": bad})
+            x = {"uuid": uid(), "name": d["uuid"] + "-" + body["name"], "mount_path": body["mount_path"], "host_path": None}
+            stor["persistent"].append(x)
+            return 201, x
+        if "name" in body:
+            raise Err(422, {"message": "Validation failed.", "errors": {"name": "Field 'name' is not valid for type 'file'."}})
+        isdir, ishf = body.get("is_directory", False), body.get("is_host_file", False)
+        if isdir and ishf:
+            raise Err(422, {"message": "Validation failed.", "errors": {"is_host_file": "Host file mounts cannot also be directory mounts."}})
+        if (isdir or ishf) and not body.get("fs_path"):
+            raise Err(422, {"message": "Validation failed.", "errors": {"fs_path": "The fs_path field is required for directory and host file mounts."}})
+        if ishf and body.get("content"):
+            raise Err(422, {"message": "Validation failed.", "errors": {"content": "Content is not valid for host file mounts."}})
+        # directory/file mounts outside the resource directory need the deploy ability: this fake's token has it (read, write, deploy)
+        fs = host_path(body["fs_path"], "storage source path", isdir, ishf) if body.get("fs_path") else "/data/coolify/databases/" + d["uuid"] + mount
+        x = {"uuid": uid(), "fs_path": fs, "mount_path": mount, "is_directory": bool(isdir), "is_host_file": bool(ishf),
+             "content": body.get("content"), "resource_type": "App\\Models\\StandalonePostgresql"}
+        stor["file"].append(x)
+        return 201, pub(x, ("content",))
+    envs = S["dbenvs"].setdefault(d["uuid"], [])
+    if m == "GET":
+        return 200, [pub(e, ("value", "real_value")) for e in envs]
+    if m == "DELETE":
+        e = find(envs, sub or "", "Environment variable")
+        envs.remove(e)
+        return 200, {"message": "Environment variable deleted."}
+    if m not in ("POST", "PATCH"):
+        raise Err(404, {"message": "Not found."})
+    # DatabasesController::create_env / update_env_by_uuid check only these fields and ignore any others (no 422 for unknown ones)
+    want_types(body if isinstance(body, dict) else {}, bools=["is_literal", "is_multiline", "is_shown_once"], strs=["key", "value", "comment"])
+    if not isinstance(body, dict) or not isinstance(body.get("key"), str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", body["key"].strip().replace(" ", "_")):
+        raise Err(422, {"message": "Validation failed.", "errors": {"key": "invalid"}})
+    key = body["key"].strip().replace(" ", "_")
+    e = next((e for e in envs if e["key"] == key), None)
+    keep = {k: v for k, v in body.items() if k in ("value", "is_literal", "is_multiline", "is_shown_once", "comment")}
+    if m == "POST":
+        if e:
+            raise Err(409, {"message": "Environment variable already exists. Use PATCH request to update it."})
+        e = dict({"is_literal": False, "is_multiline": False, "is_shown_once": False, "comment": None}, key=key, uuid=uid(), **keep)
+        envs.append(e)
+        return 201, pub(e, ("value", "real_value"))
+    if not e:
+        raise Err(404, {"message": "Environment variable not found."})
+    e.update(keep)
+    return 201, pub(e, ("value", "real_value"))
 
 
 def check_app_types(b):
@@ -260,7 +407,7 @@ def create_app(b):
     st["apps"].append(a)
     st["envs"][a["uuid"]] = []
     if b.get("instant_deploy"):
-        st["deps"].append({"deployment_uuid": uid(), "application_uuid": a["uuid"], "status": "queued", "polls": 0})
+        st["deps"].append({"deployment_uuid": uid(), "application_uuid": a["uuid"], "status": "queued", "polls": 0, "created_at": ts()})
     return {"uuid": a["uuid"], "domains": a["fqdn"]}
 
 
@@ -269,15 +416,23 @@ def create_db(b):
     need_fields(b, FIELDS["pg_create"], ["server_uuid", "project_uuid"])
     want_types(b, bools=["is_public", "instant_deploy"], strs=["name", "image", "postgres_user", "postgres_db"])
     pw_check(b)
+    id_check(b)
+    if "postgres_conf" in b:
+        conf_decode(b["postgres_conf"])
     find(st["projects"], b["project_uuid"], "Project")
     find([{"uuid": s["uuid"]} for s in st["servers"]], b["server_uuid"], "Server")
     d = {k: v for k, v in b.items() if k not in ("environment_name", "tags")}
-    d.update(uuid=uid(), status="exited:unhealthy", started_at=None, polls=0, is_public=b.get("is_public", False))
-    d.setdefault("postgres_password", "generated-" + uid())
+    d.update(uuid=uid(), status="exited:unhealthy", started_at=None, polls=0, is_public=b.get("is_public", False), created_at=ts())
+    if "postgres_conf" in b:
+        d["postgres_conf"] = conf_decode(b["postgres_conf"])
+    d.setdefault("image", "postgres:18-alpine")
+    # Coolify makes a 64 character password when none is given (create_standalone_postgresql)
+    d.setdefault("postgres_password", "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(64)))
     d.setdefault("postgres_user", "postgres")
     d.setdefault("postgres_db", d["postgres_user"])
     st["dbs"].append(d)
-    return {"uuid": d["uuid"]}
+    dbstor(d)
+    return {"uuid": d["uuid"]}  # internal_db_url etc. only with read:sensitive
 
 
 # ---------------------------------------------------------------- Cloudflare

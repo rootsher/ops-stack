@@ -1,7 +1,7 @@
 # ansible/
 
-Baseline na każdym VPS apki: Docker, Grafana Alloy i wpis serwera w lokalnym Coolify. Decyzje:
-`specs/3-ansible-agent-baseline/` (plan, research, kontrakt etykiet). Agent backupowy wchodzi w #4.
+Baseline na każdym VPS apki: Docker, Grafana Alloy, backup bazy i wpis serwera w lokalnym Coolify. Decyzje:
+`specs/3-ansible-agent-baseline/` (plan, research, kontrakt etykiet) oraz `specs/4-postgres-backups/` (backup).
 
 ## Uruchomienie
 
@@ -31,10 +31,15 @@ uv run ansible-playbook new-app.yml -l demo
 
 ## Pliki
 
-- `baseline.yml`: serwery, role `docker`, `alloy`, `coolify_server` (w tej kolejności).
-- `new-app.yml`, rola `new_app`: działa tylko na PC, przez API i `gh`; z VPS się nie łączy. Nazwy zasobów:
+- `baseline.yml`: serwery, role `docker`, `alloy`, `backup`, `coolify_server` (w tej kolejności).
+- `new-app.yml`, rola `new_app`: działa na PC, przez API i `gh`. Przez SSH tylko czyta, czy baseline zainstalował
+  backup (`stat`, nic nie zmienia). Nazwy zasobów:
   `specs/9-app-template/data-model.md`. Wymagania wobec apki: `APP_CONTRACT.md` w katalogu głównym.
 - `tests/new-app.sh` i `tests/fakes/`: testy `new-app.yml` na atrapach, uruchamiane przez `offline.sh` (ok. 3 min).
+- `tests/app-backup.sh`: test `app-backup` na prawdziwym Postgresie 18. Wymaga roota i Dockera, więc uruchamiać na VPS-ie
+  (opis w nagłówku). `offline.sh` go nie uruchamia.
+- `roles/backup/`: WAL-G, `app-backup`, skrypty dla kontenera bazy (`files/`), timery systemd, klucz publiczny GPG
+  (`files/backup-public.asc`). Kontrakt: `specs/4-postgres-backups/contracts/`.
 - `group_vars/all.yml`: przypięte wersje Dockera i Alloy, adresy Grafana Cloud (bez sekretów).
 - `roles/alloy/templates/config.alloy.j2`: konfiguracja Alloy. `roles/alloy/tasks/delivery.yml`: dowód dostarczenia.
 - `secrets.yml`: zaszyfrowany Vault, poza Gitem; zmiany przez `ansible-vault edit`. Nie czytać i nie
@@ -71,11 +76,34 @@ uv run ansible-playbook new-app.yml -l demo
   usunięty wraca. Nie może dosięgnąć lokalnego panelu, więc tylko loguje błędy. Alloy odrzuca jego logi.
 - `new-app.yml` niczego nie usuwa i wszystko sprawdza przed pierwszym zapisem. Nowe sprawdzenie dodawać w
   `preflight.yml`.
-- Hasła bazy nie da się odczytać (token bez `read:sensitive`), a zmiana działa tylko przed pierwszym startem bazy.
-  Bazę uruchamiać przez `POST /deploy`: `/databases/<uuid>/start` nie zapisuje `started_at` i polecenie nie
+- Superuser `postgres`: hasło losuje Coolify i nikt go nie zna (token bez `read:sensitive`). Ansible go nie ustawia.
+  Rola `app`: hasło losuje Ansible i zapisuje je w Coolify (`APP_DB_PASSWORD`, `DATABASE_URL`). Zmienia się tylko przed
+  pierwszym startem bazy, bo skrypt roli działa wtedy jeden raz.
+- Gdy `new-app.yml` zapisze nowy `DATABASE_URL` (nowa baza), wdraża aplikację ponownie: Coolify przekazuje zmienne
+  kontenerowi tylko przy deployu.
+- Bazę uruchamiać przez `POST /deploy`: `/databases/<uuid>/start` nie zapisuje `started_at` i polecenie nie
   wiedziałoby, że baza już działała.
 - Nowa aplikacja w Coolify ma nowy sekret webhooka. Stary hook w GitHubie najpierw wyłączyć, inaczej każdy push
   byłby po cichu odrzucany.
 - Atrapy opisują Coolify 4.7.10. Po aktualizacji Coolify sprawdzić je z nowym kodem źródłowym.
-- Backup (#4): nowa rola w tym samym playbooku. Harmonogram działa na VPS, nigdy w Coolify,
-  bo backup zależałby wtedy od `ops-stack`.
+- Backup, pułapki:
+  - `/opt/app-backup` jest `root:root 0700`. Kontener bazy widzi tylko `mount/`, jako `/opt/app-backup`. UID 999
+    (Postgres w kontenerze) nie może należeć do żadnego użytkownika hosta: rola `alloy` przenosi `alloy` na uid
+    `alloy_uid` (64990), bo pakiet bierze pierwszy wolny, zwykle 999. Ten sam uid pozwala czytać procesy kontenera.
+  - Dane w B2 mogą pochodzić od napastnika. `app-backup restore*` nigdy nie łączy klucza prywatnego z Postgresem ani
+    `pg_restore`, a odtworzona baza startuje z `--network none`. Nie zmieniać tego bez nowego przeglądu
+    bezpieczeństwa; `tests/app-backup.sh`, sekcja 9b, sprawdza wrogi zrzut i wrogą konfigurację.
+  - WAL-G przypięty do 3.0.9 (`group_vars/all.yml`, suma SHA-256). Od 3.0.10 kopia bazowa do B2 nie działa
+    ([wal-g#2874](https://github.com/wal-g/wal-g/issues/2874)). Nie podbijać bez sprawdzenia.
+  - Klucz B2 z VPS-a nigdy nie dostaje `deleteFiles` ani zmiany ustawień bucketa. `offline.sh` sprawdza, czy
+    `terraform/modules/app-backup/main.tf` nie ma uprawnienia z `delete`.
+  - Podmienia się pliki w `mount/`, nigdy katalogu: jest podpięty do działającej bazy. Zmiana `walg`, `archive-wal`
+    albo `walg.env` nie wymaga restartu bazy, bo skrypty czytane są przy każdym wywołaniu. `init-app-role.sh`
+    działa tylko przy pierwszym starcie bazy.
+  - Zmiana obrazu bazy (`new_app_postgres_image`) wymaga sprawdzenia WAL-G z nowym obrazem i `tests/app-backup.sh`
+    z `PG_IMAGE`.
+  - Baza założona przed backupami nie da się przerobić: nie ma mountu, a `postgres_conf` i skrypt roli działają tylko
+    przy pierwszym starcie. Preflight `new-app.yml` to odmawia.
+  - Ansible nie zna hasła superusera. `app-backup promote` bierze je ze zmiennych kontenera żywej bazy.
+  - Klucz B2 apki bierze `baseline.yml` z `terraform output -json backups`. Bez `terraform apply` przebieg się nie zacznie.
+  - Harmonogram działa na VPS (timer systemd), nigdy w Coolify: backup nie może zależeć od `ops-stack`.

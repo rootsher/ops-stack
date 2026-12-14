@@ -20,3 +20,12 @@ grafana_cloud_loki_url: "https://logs-prod-000-prod-region-0.grafana.net/loki/ap
 grafana_cloud_loki_user: "000000"
 grafana_cloud_prometheus_url: "https://prometheus-prod-00-prod-region-0.grafana.net/api/prom/push"
 grafana_cloud_prometheus_user: "000000"
+
+# Backups (roles/backup). The checksum is of the release asset, checked in specs/4-postgres-backups/research.md.
+wal_g_version: 3.0.9
+wal_g_sha256: d6795c663894d836ba20840bffe8970aed81bbe25d3151bd4951f6f9c362def9
+b2_s3_endpoint: https://s3.eu-central-003.backblazeb2.com
+b2_region: eu-central-003
+# Tests set BACKUPS_JSON to the JSON of `terraform output -json backups`; otherwise baseline.yml asks terraform.
+backups_json: "{{ lookup('ansible.builtin.env', 'BACKUPS_JSON') }}"
+backup_entry: "{{ ((backups_json if backups_json | length > 0 else backups_output.stdout) | from_json)[app_name] | default({}) }}"

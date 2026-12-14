@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Fake `ssh` for tests/new-app.sh: runs the remote command on this machine instead of on the VPS.
+# FAKE_SSH_ROOT is the scenario directory: <root>/mount stands in for /opt/app-backup/mount of the
+# "VPS" (seen only by the command, through a private mount namespace), every call is logged to
+# <root>/calls and fails with 255 (like an unreachable host) when <root>/fail exists.
+# Without unprivileged user namespaces the path is rewritten in the command text instead.
+set -u
+root="${FAKE_SSH_ROOT:?FAKE_SSH_ROOT is not set}"
+printf '%s\n' "$*" >>"$root/calls"
+[[ -e $root/fail ]] && { echo "ssh: connect to host: Connection refused (fake)" >&2; exit 255; }
+for a in "$@"; do [[ $a == -O ]] && exit 0; done # control master commands
+cmd="${*: -1}"
+if unshare -rm true 2>/dev/null; then
+  exec unshare -rm bash -c 'mount -t tmpfs fake /opt && if [ -d "$1/mount" ]; then mkdir -p /opt/app-backup/mount && mount --bind "$1/mount" /opt/app-backup/mount; fi && exec /bin/sh -c "$2"' _ "$root" "$cmd"
+fi
+exec /bin/sh -c "${cmd//\/opt\/app-backup\/mount/$root/mount}"

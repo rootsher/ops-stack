@@ -1,0 +1,39 @@
+# Checks every app backup bucket from outside: early hidden or overwritten files, changed retention rules, stale
+# backups (.github/scripts/backup_audit.py). Runs on GitHub, so it needs neither the app VPSes nor the operator's PC.
+# A failed scheduled run is the alert: GitHub e-mails the owner. Hidden files can be recovered for 14 days.
+name: backup-audit
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/backup-audit.yml
+      - .github/scripts/backup_audit.py
+      - .github/scripts/test_backup_audit.py
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Rules (offline)
+        run: python3 -m unittest discover -s .github/scripts
+      - name: Buckets
+        env:
+          # List-only key from terraform output backup_audit_key; it cannot read, write or delete files.
+          B2_AUDIT_KEY_ID: ${{ secrets.B2_AUDIT_KEY_ID }}
+          B2_AUDIT_KEY: ${{ secrets.B2_AUDIT_KEY }}
+        run: uv run --quiet .github/scripts/backup_audit.py

@@ -17,8 +17,12 @@ Przy każdej zmianie w `modules/app-vps/main.tf` sprawdź `terraform graph`, że
 
 ## Co jest, a czego nie ma
 
-- Stan Terraform lokalny (brak remote backendu) - zgodne z tym, że `ops-stack` działa
-  lokalnie; nie dodawaj backendu bez konkretnej, bieżącej potrzeby.
+- Stan leży w B2 (`backend.tf`, bucket `example-terraform-state`). Klucz: `~/.config/ops-stack/b2-credentials`.
+  W stanie są jawne klucze B2 apek, więc nie kopiować go w inne miejsca.
+- **Brak blokady stanu.** `use_lockfile` nie działa: B2 odpowiada 501 na zapis warunkowy (sprawdzone 2026-10-08).
+  Nie uruchamiać dwóch `apply` naraz.
+- Każdy zapis stanu to nowa wersja pliku, a klucz nie może jej usunąć. Cofnięcie: pobrać starszą wersję z B2,
+  podnieść w niej `serial` ponad obecny i użyć `terraform state push`.
 - Brak CI dla tego katalogu - weryfikacja to ręczne `terraform fmt`/`validate`/`plan`
   (patrz `specs/1-hetzner-vps-provisioning/quickstart.md`).
 - Konfiguracja oprogramowania wewnątrz VPS (Docker, Coolify, Alloy, backup agent) to
@@ -39,3 +43,10 @@ Przy każdej zmianie w `modules/app-vps/main.tf` sprawdź `terraform graph`, że
   serwera. Istniejące serwery go nie dostają przez `apply` (`ssh_keys` jest w `ignore_changes`).
   Odtworzenie istniejącego serwera z kluczem operatora: `terraform apply -replace` (kroki w
   `specs/3-ansible-agent-baseline/quickstart.md`). Usuwa dane na serwerze.
+
+## Buckety na backupy
+
+- `modules/app-backup/`: bucket `example-app-<nazwa>`, retencja i klucz dla VPS-a. Retencję egzekwuje B2, nie VPS.
+- Klucz z VPS-a nigdy nie dostaje `deleteFiles`. Bez `listBuckets` interfejs S3 w B2 odpowiada 403.
+- Bucket ma `prevent_destroy`: usunięcie apki z `terraform.tfvars` zatrzymuje się na `plan`. Kopie zostają, gdy bucket
+  najpierw wypadnie ze stanu: `terraform state rm 'module.backup["<nazwa>"].b2_bucket.this'`, potem `apply`.

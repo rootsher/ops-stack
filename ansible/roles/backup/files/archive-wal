@@ -1,0 +1,3 @@
+#!/bin/bash
+# archive_command: one upload per WAL file, no extra requests.
+exec /opt/app-backup/walg pitr wal-push "$1"

@@ -13,6 +13,10 @@ apps = {
   }
 }
 
+# B2 panel: Application Keys > Add, all buckets, Read and Write. Only for Terraform, never on a VPS.
+b2_key_id = "003..."
+b2_key    = "K003..."
+
 # Coolify panel: Keys & Tokens > Private Keys > coolify-app-servers > Public key
 coolify_ssh_public_key = "ssh-ed25519 AAAA... coolify"
 

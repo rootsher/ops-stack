@@ -6,3 +6,13 @@ new_app_resource: "app-{{ app_name }}"
 new_app_db_resource: "app-{{ app_name }}-db"
 new_app_key_name: "app-{{ app_name }}-deploy"
 new_app_environment: production
+# Mounts of the database container (specs/4-postgres-backups/contracts/database-setup.md).
+new_app_db_mounts_wanted:
+  - type: file
+    is_directory: true
+    fs_path: "{{ new_app_backup_dir }}"
+    mount_path: "{{ new_app_backup_mount }}"
+  - type: file
+    is_host_file: true
+    fs_path: "{{ new_app_backup_dir }}/init-app-role.sh"
+    mount_path: /docker-entrypoint-initdb.d/10-app-role.sh

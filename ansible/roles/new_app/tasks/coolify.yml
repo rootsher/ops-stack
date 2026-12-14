@@ -181,6 +181,20 @@
     new_app_app_uuid: "{{ coolify_server_resp.json.uuid if new_app_app | length == 0 else new_app_app.uuid }}"
 
 # ---- database ----
+# The password cannot be read back, and it only takes effect before the first start. Checked here, not in
+# preflight: the application must exist first, so the operator has somewhere to add DATABASE_URL by hand.
+- name: Coolify | DATABASE_URL is missing and the database already ran
+  ansible.builtin.assert:
+    that: new_app_has_url | bool or not new_app_db_started | bool
+    quiet: true
+    fail_msg: >-
+      DATABASE_URL is missing on {{ new_app_resource }}, but database {{ new_app_db_resource }} was already started, so its
+      password is fixed and cannot be read back with this token. Add DATABASE_URL by hand in the panel
+      (application > Environment Variables, runtime only): {{ new_app_panel_url }}
+
+# Superuser: postgres, with a password Coolify draws and nobody reads. The app connects as the plain
+# role app, which init-app-role.sh creates on the first start only, so everything below must be in
+# place before that start. Preflight has refused a database that already ran without its mounts.
 - name: Coolify | create the database
   ansible.builtin.include_tasks: coolify_api.yml
   vars:
@@ -197,6 +211,7 @@
         image: "{{ new_app_postgres_image }}"
         postgres_user: "{{ new_app_postgres_user }}"
         postgres_db: "{{ new_app_postgres_db }}"
+        postgres_conf: "{{ new_app_postgres_conf | b64encode }}"
         is_public: false
         instant_deploy: false
   when: new_app_db | length == 0
@@ -205,79 +220,63 @@
   ansible.builtin.set_fact:
     new_app_db_uuid: "{{ coolify_server_resp.json.uuid if new_app_db | length == 0 else new_app_db.uuid }}"
 
-# ---- DATABASE_URL ----
-- name: Coolify | environment variables of the application
-  ansible.builtin.include_tasks: coolify_api.yml
-  vars:
-    coolify_server_call:
-      path: "/applications/{{ new_app_app_uuid }}/envs"
-
-- name: Coolify | is DATABASE_URL there
-  ansible.builtin.set_fact:
-    new_app_has_url: "{{ 'DATABASE_URL' in (coolify_server_resp.json | map(attribute='key') | list) }}"
-
-- name: Coolify | state of the database
-  ansible.builtin.include_tasks: coolify_api.yml
-  vars:
-    coolify_server_call:
-      path: "/databases/{{ new_app_db_uuid }}"
-
-- name: Coolify | the database state
-  ansible.builtin.set_fact:
-    new_app_db_up: "{{ 'running' in coolify_server_resp.json.status | default('') }}"
-    new_app_db_started: >-
-      {{ coolify_server_resp.json.started_at | default(none) is not none
-      or 'running' in coolify_server_resp.json.status | default('') }}
-    new_app_db_running: "{{ 'running' in coolify_server_resp.json.status | default('') and 'unhealthy' not in coolify_server_resp.json.status | default('') }}"
-
-# The password cannot be read back, and it only takes effect before the first start, when
-# Postgres initialises its data directory. After that DATABASE_URL cannot be rebuilt.
-- name: Coolify | DATABASE_URL is missing and the database already ran
-  ansible.builtin.assert:
-    that: not new_app_db_started | bool
-    quiet: true
-    fail_msg: >-
-      DATABASE_URL is missing on {{ new_app_resource }}, but database {{ new_app_db_resource }} was already started, so its
-      password is fixed and cannot be read back with this token. Add DATABASE_URL by hand in the panel
-      (application > Environment Variables, runtime only): {{ new_app_panel_url }}
-  when: not new_app_has_url | bool
-
-- name: Coolify | set a fresh database password and store DATABASE_URL
-  when: not new_app_has_url | bool
+# A database that already ran is never changed: its role and password are fixed by then.
+- name: Coolify | prepare the database for its first start
+  when: not new_app_db_started | bool
   block:
-    - name: Coolify | draw the password
+    - name: Coolify | mount the backup directory and the role script
+      ansible.builtin.include_tasks: coolify_api.yml
+      vars:
+        coolify_server_call:
+          method: POST
+          path: "/databases/{{ new_app_db_uuid }}/storages"
+          write: true
+          expect: [200, 201]
+          body: "{{ new_app_mount }}"
+      loop: "{{ new_app_db_mounts_wanted | rejectattr('mount_path', 'in', new_app_db_mounts) | list }}"
+      loop_control:
+        loop_var: new_app_mount
+        label: "{{ new_app_mount.mount_path }}"
+
+    # Drawn again on every unfinished run: it only matters from the first start, and both places
+    # below are written together.
+    - name: Coolify | draw the password of the app role
       ansible.builtin.set_fact:
         new_app_db_password: "{{ lookup('ansible.builtin.password', '/dev/null length=48 chars=ascii_letters,digits') }}"
       no_log: true
 
-    - name: Coolify | set the database password
+    - name: Coolify | store the password for init-app-role.sh
       ansible.builtin.include_tasks: coolify_api.yml
       vars:
         coolify_server_call:
-          method: PATCH
-          path: "/databases/{{ new_app_db_uuid }}"
+          method: "{{ 'PATCH' if 'APP_DB_PASSWORD' in new_app_db_env_keys else 'POST' }}"
+          path: "/databases/{{ new_app_db_uuid }}/envs"
           write: true
           expect: [200, 201]
           body:
-            postgres_password: "{{ new_app_db_password }}"
+            key: APP_DB_PASSWORD
+            value: "{{ new_app_db_password }}"
+            is_literal: true
+            is_shown_once: false
       no_log: true
 
     - name: Coolify | store DATABASE_URL (runtime only)
       ansible.builtin.include_tasks: coolify_api.yml
       vars:
         coolify_server_call:
-          method: POST
+          method: "{{ 'PATCH' if new_app_has_url | bool else 'POST' }}"
           path: "/applications/{{ new_app_app_uuid }}/envs"
           write: true
           expect: [200, 201]
           body:
             key: DATABASE_URL
-            value: "postgres://{{ new_app_postgres_user }}:{{ new_app_db_password }}@{{ new_app_db_uuid }}:5432/{{ new_app_postgres_db }}"
+            value: "postgres://{{ new_app_db_role }}:{{ new_app_db_password }}@{{ new_app_db_uuid }}:5432/{{ new_app_postgres_db }}"
             is_literal: true
             is_runtime: true
             is_buildtime: false
             is_shown_once: false
       no_log: true
+
   always:
     - name: Coolify | forget the password
       ansible.builtin.set_fact:

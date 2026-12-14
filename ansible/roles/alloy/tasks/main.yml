@@ -16,6 +16,26 @@
     lock_timeout: 300
     dpkg_options: force-confold
 
+- name: Alloy | current uid
+  ansible.builtin.getent:
+    database: passwd
+    key: alloy
+
+# usermod refuses while alloy runs; it also moves the files in /var/lib/alloy to the new uid.
+- name: Alloy | move to a uid no container uses
+  when: getent_passwd.alloy[1] | int != alloy_uid
+  block:
+    - name: Alloy | stop before the uid change
+      ansible.builtin.systemd_service:
+        name: alloy
+        state: stopped
+
+    - name: Alloy | new uid
+      ansible.builtin.user:
+        name: alloy
+        uid: "{{ alloy_uid }}"
+      notify: Restart Alloy
+
 # Enough to read the journal. Removes any other group the package adds; never docker.
 - name: Alloy | user is only in systemd-journal
   ansible.builtin.user:
