@@ -100,15 +100,21 @@ overwritten or backups stopped. Details: [ADR-0012](docs/adr/0012-app-database-b
 
 ## Screenshots
 
-Installation-specific names are blurred. Click a picture for the full size.
+Installation-specific names are blurred or replaced with examples. Click a picture for the full size.
 
 | Grafana: metrics and backup status | Grafana: logs | Coolify: an app's project | Coolify: deployments |
 |---|---|---|---|
 | <a href="docs/images/grafana-dashboard.png"><img src="docs/images/grafana-dashboard.png" alt="Grafana dashboard: host metrics and backup status entries"></a> | <a href="docs/images/grafana-logs.png"><img src="docs/images/grafana-logs.png" alt="Grafana dashboard: log volume by level and container logs"></a> | <a href="docs/images/coolify-project.png"><img src="docs/images/coolify-project.png" alt="Coolify: an app's project with its application and database"></a> | <a href="docs/images/coolify-deployments.png"><img src="docs/images/coolify-deployments.png" alt="Coolify: deployment history of an app"></a> |
 
+| Backblaze B2: buckets | Backblaze B2: encrypted WAL segments | Cloudflare: DNS records | Cloudflare: webhook tunnel |
+|---|---|---|---|
+| <a href="docs/images/backblaze-buckets.png"><img src="docs/images/backblaze-buckets.png" alt="Backblaze B2: the app bucket, the Coolify backup bucket and the Terraform state bucket"></a> | <a href="docs/images/backblaze-wal.png"><img src="docs/images/backblaze-wal.png" alt="Backblaze B2: encrypted WAL segments and backup labels of one app"></a> | <a href="docs/images/cloudflare-dns.png"><img src="docs/images/cloudflare-dns.png" alt="Cloudflare: proxied record of an app and the tunnel record for webhooks"></a> | <a href="docs/images/cloudflare-tunnel.png"><img src="docs/images/cloudflare-tunnel.png" alt="Cloudflare: the webhook tunnel"></a> |
+
 One Grafana dashboard serves every app (picked at the top): host metrics, hourly backup status entries, log volume
 and the logs. Coolify holds one project per app (application and database) and its
-deployment history: webhook deploys from pushes, API deploys from `new-app.yml`.
+deployment history: webhook deploys from pushes, API deploys from `new-app.yml`. Backblaze B2 holds one private bucket per app
+(WAL segments under `pitr/`, weekly dumps under `ltr/`), plus the Coolify backup and the Terraform state. In
+Cloudflare every app record is proxied, and the only tunnel route is the GitHub webhook path.
 
 ## Monthly cost
 
