@@ -1,5 +1,10 @@
 # ops-stack
 
+[![Backup audit](https://github.com/rootsher/ops-stack/actions/workflows/backup-audit.yml/badge.svg)](https://github.com/rootsher/ops-stack/actions/workflows/backup-audit.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Terraform](https://img.shields.io/badge/IaC-Terraform%20%2B%20Ansible-7B42BC.svg)](terraform/)
+[![Template](https://img.shields.io/badge/apps-app--template-2ea44f.svg)](https://github.com/rootsher/app-template)
+
 A control plane for a fleet of web apps: server provisioning, deploys, telemetry and database backups.
 Every app gets its own repository and its own VPS, and production
 **does not depend** on `ops-stack` being switched on.
@@ -246,9 +251,12 @@ Alongside that:
 
 - **Secrets** are never in Git in the clear: Ansible Vault, `terraform.tfvars`, `.env` and `ops-stack.yml` stay
   outside the repository, private keys only in KeePassXC.
-- **Language:** code, commits, ADRs and this README in English; specs and operator docs (`SETUP.md`,
-  `APP_CONTRACT.md`) in Polish.
+- **Language:** code, commits, docs and ADRs in English; specs and GitHub issues in Polish.
 
 ## License
 
-[MIT](LICENSE), Konrad Kowalski ([@rootsher](https://github.com/rootsher)).
+MIT, see [`LICENSE`](LICENSE).
+
+## Author
+
+Konrad Kowalski ([@rootsher](https://github.com/rootsher)).
