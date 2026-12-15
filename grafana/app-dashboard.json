@@ -520,7 +520,7 @@
             "type": "loki",
             "uid": "${logs}"
           },
-          "expr": "{app=\"$app\",job=\"vps\",source=\"system\"} |= \"app-backup status\"",
+          "expr": "{app=\"$app\",job=\"vps\",source=\"system\"} |~ \"^app-backup status=\"",
           "legendFormat": ""
         }
       ],

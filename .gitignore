@@ -1,0 +1,3 @@
+# Settings of this installation (ops-stack.example.yml).
+/ops-stack.yml
+__pycache__/

@@ -2,9 +2,9 @@
 # Everything an external service is reached through is a variable, so tests can point it at fakes.
 new_app_template_repo: "{{ github_owner }}/app-template"
 new_app_branch: main
-new_app_domain_zone: example.com
+new_app_domain_zone: "{{ domain }}"
 new_app_domain_suffix: "-app.{{ new_app_domain_zone }}"
-new_app_webhook_url: https://hooks.example.com/webhooks/source/github/events/manual
+new_app_webhook_url: "https://hooks.{{ domain }}/webhooks/source/github/events/manual"
 # The address the finished app must answer on. Tests point it at a local fake.
 new_app_ready_url: "https://{{ new_app_domain }}/api/ready"
 new_app_panel_url: "{{ coolify_api_url | regex_replace('/api/v1$', '') }}"

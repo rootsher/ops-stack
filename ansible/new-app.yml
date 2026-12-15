@@ -6,6 +6,7 @@
   hosts: all
   gather_facts: false
   vars_files:
+    - ../ops-stack.yml
     - secrets.yml
   roles:
     - new_app

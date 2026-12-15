@@ -36,4 +36,6 @@ jobs:
           # List-only key from terraform output backup_audit_key; it cannot read, write or delete files.
           B2_AUDIT_KEY_ID: ${{ secrets.B2_AUDIT_KEY_ID }}
           B2_AUDIT_KEY: ${{ secrets.B2_AUDIT_KEY }}
+          # A secret, not a variable: GitHub masks it in the (possibly public) logs.
+          B2_BUCKET_PREFIX: ${{ secrets.B2_BUCKET_PREFIX }}
         run: uv run --quiet .github/scripts/backup_audit.py

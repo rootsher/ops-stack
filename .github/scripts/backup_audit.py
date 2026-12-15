@@ -13,17 +13,18 @@ compromised VPS can be trusted to report that, so this runs on GitHub Actions wi
   - the lifecycle rules differ from terraform/modules/app-backup/main.tf,
   - the newest base backup or dump is too old (the VPS stopped backing up, or lies about it),
   - there is no app bucket at all.
-Usage: B2_AUDIT_KEY_ID=... B2_AUDIT_KEY=... uv run .github/scripts/backup_audit.py
+Usage: B2_AUDIT_KEY_ID=... B2_AUDIT_KEY=... B2_BUCKET_PREFIX=... uv run .github/scripts/backup_audit.py
+On GitHub Actions (public logs) buckets are shown by a short hash, never by name; run it locally to see names.
 """
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import sys
 import time
 from dataclasses import dataclass
 
-BUCKET_PREFIX = "example-app-"
 # Same values as terraform/modules/app-backup/main.tf.
 VISIBLE_DAYS = {"pitr/": 16, "ltr/": 365}
 HIDDEN_TO_DELETE_DAYS = 14
@@ -103,16 +104,24 @@ def audit_bucket(rules: list[dict], versions: list[Version], now: float) -> tupl
     return problems, ages
 
 
+def label(bucket: str) -> str:
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        return "bucket " + hashlib.sha256(bucket.encode()).hexdigest()[:8]
+    return bucket
+
+
 def main() -> int:
     from b2sdk.v2 import B2Api, InMemoryAccountInfo
 
+    prefix = os.environ["B2_BUCKET_PREFIX"] + "-app-"
+
     api = B2Api(InMemoryAccountInfo())
     api.authorize_account("production", os.environ["B2_AUDIT_KEY_ID"], os.environ["B2_AUDIT_KEY"])
-    buckets = [b for b in api.list_buckets() if b.name.startswith(BUCKET_PREFIX)]
+    buckets = [b for b in api.list_buckets() if b.name.startswith(prefix)]
     now = time.time()
     report, failed = [], False
     if not buckets:
-        report.append(f"FAIL no bucket named {BUCKET_PREFIX}*")
+        report.append("FAIL no app bucket with the configured prefix")
         failed = True
     for b in sorted(buckets, key=lambda b: b.name):
         versions = [
@@ -123,12 +132,12 @@ def main() -> int:
         age = ", ".join(f"{k} {'none' if v is None else f'{v:.0f} h'}" for k, v in ages.items())
         if problems:
             failed = True
-            report.append(f"FAIL {b.name} ({len(versions)} versions; newest {age})")
+            report.append(f"FAIL {label(b.name)} ({len(versions)} versions; newest {age})")
             report += [f"  - {p}" for p in problems[:50]]
             if len(problems) > 50:
                 report.append(f"  - ... and {len(problems) - 50} more")
         else:
-            report.append(f"ok   {b.name} ({len(versions)} versions; newest {age})")
+            report.append(f"ok   {label(b.name)} ({len(versions)} versions; newest {age})")
     text = "\n".join(report)
     print(text)
     if summary := os.environ.get("GITHUB_STEP_SUMMARY"):

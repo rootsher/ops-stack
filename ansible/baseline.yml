@@ -7,6 +7,7 @@
   # Otherwise a host stopped by another host's failure keeps a new config that is never applied.
   force_handlers: true
   vars_files:
+    - ../ops-stack.yml
     - secrets.yml
 
   pre_tasks:
@@ -14,7 +15,7 @@
       ansible.builtin.assert:
         that: lookup('ansible.builtin.vars', item, default='') | string | trim | length > 0
         quiet: true
-        fail_msg: "{{ item }} is missing or empty (secrets.yml or group_vars/all.yml)"
+        fail_msg: "{{ item }} is missing or empty (secrets.yml or ../ops-stack.yml)"
       loop:
         - coolify_api_token
         - grafana_cloud_token

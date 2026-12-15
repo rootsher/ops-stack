@@ -5,7 +5,7 @@ reszta to komendy z repo. Szczegóły i sprawdzenie każdego etapu są w podanyc
 
 ## Kopia zapasowa
 
-`backup/ops-backup` codziennie wysyła do Backblaze B2 (bucket `example-ops-stack`) zaszyfrowany zrzut bazy Coolify.
+`backup/ops-backup` codziennie wysyła do Backblaze B2 (bucket `<prefiks>-ops-stack`) zaszyfrowany zrzut bazy Coolify.
 Nic więcej: kluczy w kopii nie ma. Bazy apek mają własne kopie na VPS-ach, zob. [Odtworzenie bazy apki](#odtworzenie-bazy-apki).
 Stan Terraform (`terraform/`) leży w B2 i nie wymaga osobnej kopii, zob. krok 9 niżej.
 
@@ -45,7 +45,7 @@ Cofnięcie: `sudo systemctl disable --now ops-backup.timer`, usunąć `/etc/ops-
 
 1. Zainstalować Dockera ([#2, krok 0](specs/2-coolify-cloudflare-tunnel/quickstart.md)), `terraform`, `uv`, `gh`, `jq`;
    `gh auth login`; sklonować repo.
-2. Utworzyć w Backblaze nowy klucz do bucketa `example-ops-stack`. Potem `sudo backup/ops-backup restore` i wkleić klucz,
+2. Utworzyć w Backblaze nowy klucz do bucketa `<prefiks>-ops-stack`. Potem `sudo backup/ops-backup restore` i wkleić klucz,
    hasło kopii oraz `APP_KEY`.
 3. Reguła firewalla dla kontenerów ([#2, krok 2.5](specs/2-coolify-cloudflare-tunnel/quickstart.md)).
 4. Klucz SSH z KeePassXC zapisać jako `~/.ssh/id_ed25519_vps` (prawa `0600`).
@@ -65,6 +65,8 @@ zob. [Odtworzenie bazy apki](#odtworzenie-bazy-apki).
 
 1. **Narzędzia**: `terraform`, `uv`, `gh`, `jq`, Docker przez `sudo`
    ([#2, krok 0](specs/2-coolify-cloudflare-tunnel/quickstart.md)). **Ręcznie:** `gh auth login`.
+   **Ustawienia tej instalacji** (poza Gitem, bez sekretów): `cp ops-stack.example.yml ops-stack.yml` i wpisać domenę,
+   właściciela repozytoriów na GitHubie oraz adresy Grafana Cloud (krok 5). Kopię trzymać obok `.kdbx`.
 2. **Coolify** ([#2, krok 2](specs/2-coolify-cloudflare-tunnel/quickstart.md)): `coolify/init-env.sh`,
    start przez `sudo docker compose up -d`.
    **Ręcznie w panelu** `http://coolify.localhost:8000`:
@@ -78,14 +80,14 @@ zob. [Odtworzenie bazy apki](#odtworzenie-bazy-apki).
    API Tokens. Logowanie tworzy go samo, ma szerokie prawa, a działający tunel go nie używa.
 4. **Cloudflare, ręcznie:** SSL/TLS strefy `example.com` ustawić na "Full (strict)" i utworzyć token DNS
    (tabela niżej).
-5. **Grafana Cloud, ręcznie:** token i adresy w `ansible/group_vars/all.yml`
+5. **Grafana Cloud, ręcznie:** token w `ansible/secrets.yml`, adresy i numery użytkowników w `ops-stack.yml`
    ([#3, krok 2](specs/3-ansible-agent-baseline/quickstart.md)), import `grafana/app-dashboard.json`.
 6. **Sekrety Ansible** ([#3, krok 2](specs/3-ansible-agent-baseline/quickstart.md)): klucz
    `~/.ssh/id_ed25519_vps`, hasło Vaulta i `ansible/secrets.yml`. Nazwy pól: `ansible/secrets.example.yml`.
 7. **GitHub, raz:** repo `app-template` oznaczone jako template i dostęp do wspólnego CI:
    ```bash
-   gh api -X PATCH repos/rootsher/app-template -F is_template=true
-   gh api -X PUT repos/rootsher/ops-stack/actions/permissions/access -f access_level=user
+   gh api -X PATCH repos/<właściciel>/app-template -F is_template=true
+   gh api -X PUT repos/<właściciel>/ops-stack/actions/permissions/access -f access_level=user
    ```
    Od tej chwili workflow każdego własnego repo może czytać zatwierdzone pliki `ops-stack`. Sekretów nie
    wolno więc tu zatwierdzać nawet w prywatnym repo.
@@ -94,9 +96,13 @@ zob. [Odtworzenie bazy apki](#odtworzenie-bazy-apki).
 9. **Backblaze B2, raz** ([#4, krok 1](specs/4-postgres-backups/quickstart.md)):
    - **Ręcznie w panelu:** klucz `terraform-admin` (wszystkie buckety, `Read and Write`), wpisany jako `b2_key_id`
      i `b2_key` w `terraform/terraform.tfvars`. Ten klucz nigdy nie trafia na VPS.
-   - Kluczem `terraform-admin`, przez `uvx b2`: prywatny bucket `example-terraform-state` i klucz `terraform-state`
+   - Prefiks nazw bucketów (nazwy w B2 są globalne): `b2_bucket_prefix` w `terraform/terraform.tfvars`.
+   - Kluczem `terraform-admin`, przez `uvx b2`: prywatny bucket `<prefiks>-terraform-state` i klucz `terraform-state`
      tylko do niego. Sekret trafia do `~/.config/ops-stack/b2-credentials` (0600), nie na ekran.
-   - `terraform -chdir=terraform init`.
+   - Nazwa tego bucketu w `terraform/backend.hcl` (wzór: `backend.hcl.example`, poza Gitem), potem
+     `terraform -chdir=terraform init -backend-config=backend.hcl`.
+   - Audyt kopii na GitHubie: sekrety repo `B2_AUDIT_KEY_ID` i `B2_AUDIT_KEY` z `terraform output -json backup_audit_key`
+     oraz `B2_BUCKET_PREFIX` (sam prefiks). Wartości przekazywać do `gh secret set` przez stdin, nie na ekran.
 10. **Para kluczy GPG do kopii apek, raz.** Generowana w RAM, bez hasła i bez daty wygaśnięcia. Nowa para przy istniejących
     kopiach oznacza, że stare otworzy tylko stary klucz. Uruchomić z korzenia repo:
     ```bash
@@ -108,7 +114,7 @@ zob. [Odtworzenie bazy apki](#odtworzenie-bazy-apki).
     - **Ręcznie:** załącznik `/dev/shm/app-backup-private.asc` do KeePassXC jako `app-backup-private.asc`.
     - Potem usunąć kopie z RAM: `rm -rf "$GNUPGHOME" /dev/shm/app-backup-private.asc; unset GNUPGHOME`.
     - Publiczny `ansible/roles/backup/files/backup-public.asc` commitować. Prywatny nigdy do repo.
-11. **Każda apka.** `apply` tworzy bucket `example-app-<nazwa>` i klucz dla VPS-a. `baseline.yml` musi być przed `new-app.yml`:
+11. **Każda apka.** `apply` tworzy bucket `<prefiks>-app-<nazwa>` i klucz dla VPS-a. `baseline.yml` musi być przed `new-app.yml`:
    ```bash
    # dopisać apkę w terraform/terraform.tfvars
    terraform -chdir=terraform apply
@@ -200,7 +206,7 @@ B2 usuwa po 14 dniach, więc **masz 14 dni na przywrócenie**. Kolejność ma zn
    terraform -chdir=terraform apply -replace='module.backup["<nazwa>"].b2_application_key.vps'
    ```
    Plan powinien pokazać tylko to jedno `replace`.
-3. Przywrócić pliki w buckecie `example-app-<nazwa>` kluczem `terraform-admin` (panel B2, "Browse Files" z
+3. Przywrócić pliki w buckecie `<prefiks>-app-<nazwa>` kluczem `terraform-admin` (panel B2, "Browse Files" z
    pokazywaniem wszystkich wersji). Ukryty plik: usunąć jego znacznik ukrycia. Nadpisany: usunąć najnowszą wersję,
    wtedy poprzednia znów jest bieżąca. Dotyczy wersji powstałych po T0. Sprawdzone 2026-12-13, zob.
    [quickstart, krok 6](specs/4-postgres-backups/quickstart.md).
@@ -223,7 +229,7 @@ B2 usuwa po 14 dniach, więc **masz 14 dni na przywrócenie**. Kolejność ma zn
 | B2 `terraform-admin` | wszystkie buckety, `Read and Write` | `terraform/terraform.tfvars` | bez terminu | nie działa Terraform; nigdy na VPS |
 | B2 `terraform-state` | tylko `example-terraform-state`: listowanie, odczyt, zapis (bez kasowania) | `~/.config/ops-stack/b2-credentials` | bez terminu | nie działa `terraform` ani `inventory.sh` |
 | B2 `backup-audit` | wszystkie buckety: tylko listowanie nazw i wersji | sekrety repo `B2_AUDIT_KEY_ID`, `B2_AUDIT_KEY` (z `terraform output backup_audit_key`) | bez terminu | audyt kopii (`backup-audit.yml`) kończy się błędem |
-| B2 `app-<nazwa>-vps` | tylko `example-app-<nazwa>`: listowanie, odczyt, zapis (bez kasowania) | stan Terraform, `/opt/app-backup/mount/walg.env` na VPS | bez terminu | backup tej apki zgłasza `reason=storage` |
+| B2 `app-<nazwa>-vps` | tylko `<prefiks>-app-<nazwa>`: listowanie, odczyt, zapis (bez kasowania) | stan Terraform, `/opt/app-backup/mount/walg.env` na VPS | bez terminu | backup tej apki zgłasza `reason=storage` |
 | GitHub `gh` | logowanie operatora | keyring | nie dotyczy | nie działa `new-app.yml` |
 
 Wymiana: utworzyć nowy token, `uv run ansible-vault edit secrets.yml`, usunąć stary w panelu. Po wymianie

@@ -34,3 +34,12 @@ variable "operator_ssh_public_key" {
   description = "Public key of the operator's SSH key pair (~/.ssh/id_ed25519_vps); lets Ansible log in as root on new servers."
   type        = string
 }
+
+variable "b2_bucket_prefix" {
+  description = "Start of every B2 bucket name of this installation: <prefix>-app-<name>. B2 bucket names are global."
+  type        = string
+  validation {
+    condition     = can(regex("^[a-z0-9][a-z0-9-]{2,30}$", var.b2_bucket_prefix))
+    error_message = "Lowercase letters, digits and dashes, 3 to 31 characters."
+  }
+}

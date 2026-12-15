@@ -1,7 +1,8 @@
 # State lives in B2: private bucket, every version kept, its own key (terraform/NOTES.md).
+# The bucket name is per installation: terraform/backend.hcl (outside Git, see backend.hcl.example), passed with
+#   terraform init -backend-config=backend.hcl
 terraform {
   backend "s3" {
-    bucket = "example-terraform-state"
     key    = "ops-stack/terraform.tfstate"
     region = "eu-central-003"
     endpoints = {

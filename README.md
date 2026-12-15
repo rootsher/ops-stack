@@ -1,62 +1,64 @@
 # ops-stack
 
-Płaszczyzna sterowania dla małego ekosystemu aplikacji: tworzenie serwerów, wdrażanie, telemetria i kopie
-baz. Działa lokalnie, na komputerze operatora. Każda apka ma własne repo i własny VPS, a produkcja **nie zależy**
-od tego, czy `ops-stack` jest włączony.
+A control plane for a small ecosystem of web apps: server provisioning, deploys, telemetry and database backups.
+It runs locally, on the operator's machine. Every app gets its own repository and its own VPS, and production
+**does not depend** on `ops-stack` being switched on.
 
 | | |
 |---|---|
-| Serwery | Hetzner Cloud, jeden VPS na apkę (Terraform) |
-| Konfiguracja VPS | Ansible: Docker, Grafana Alloy, backup bazy |
-| Wdrażanie | Coolify (lokalnie) + Cloudflare Tunnel tylko dla webhooków GitHuba |
-| CI | GitHub Actions, jeden wspólny workflow dla wszystkich `app-*` |
-| Telemetria | Grafana Cloud (Loki + Prometheus), jeden dashboard z wyborem apki |
-| Kopie | Backblaze B2: PITR 14 dni i zrzuty co tydzień przez 12 miesięcy (WAL-G), szyfrowane GPG |
-| Ruch publiczny | Cloudflare (proxy, WAF, DDoS) przed każdą apką |
+| Servers | Hetzner Cloud, one VPS per app (Terraform) |
+| Server setup | Ansible: Docker, Grafana Alloy, database backups |
+| Deploys | Coolify, self-hosted locally, plus a Cloudflare Tunnel that lets only GitHub webhooks in |
+| CI | GitHub Actions, one shared workflow for every `app-*` repository |
+| Telemetry | Grafana Cloud (Loki + Prometheus), one dashboard with an app picker |
+| Backups | Backblaze B2: 14 days of point-in-time recovery and weekly dumps kept 12 months (WAL-G), GPG-encrypted |
+| Public traffic | Cloudflare (proxy, WAF, DDoS) in front of every app |
 
-## Architektura
+## Architecture
 
-Trzy warstwy. Strzałki ciągłe działają stale. Przerywane tylko wtedy, gdy operator coś robi.
+Three layers. Solid arrows run all the time; dashed ones only when the operator does something.
 
 ```mermaid
-flowchart LR
-  subgraph PC["ops-stack (PC operatora)"]
+flowchart TB
+  subgraph PC["1 - ops-stack, the operator's machine"]
+    direction LR
     TF[Terraform]
     AN[Ansible]
     CO[Coolify]
     CT[cloudflared]
   end
 
-  subgraph APP["app-&lt;nazwa&gt; (VPS w Hetzner)"]
-    direction TB
-    APPC[kontener apki]
+  subgraph APP["2 - app-&lt;name&gt;, one Hetzner VPS per app"]
+    direction LR
+    APPC[app container]
     DB[(PostgreSQL 18)]
-    AL[Grafana Alloy]
     BK[app-backup + WAL-G]
-    APPC --- DB
-    DB --> BK
+    AL[Grafana Alloy]
+    APPC --- DB --> BK
   end
 
-  subgraph CLOUD["Chmura"]
+  subgraph CLOUD["3 - Cloud, durable storage and the edge"]
+    direction LR
     GH[GitHub]
     CF[Cloudflare]
     GC[Grafana Cloud]
     B2[(Backblaze B2)]
   end
 
-  User((Użytkownik)) --> CF --> APPC
+  TF -. API .-> APP
+  AN -. SSH .-> APP
+  CO -. SSH, deploy .-> APP
+  TF -. state .-> B2
+  GH -. webhook .-> CF -. tunnel .-> CT --> CO
+
+  User((User)) --> CF --> APPC
   AL --> GC
   BK --> B2
-  GH -. webhook .-> CF -. tunel .-> CT --> CO
-  CO -. SSH, deploy .-> APP
-  TF -. API .-> APP
-  TF -. stan .-> B2
-  AN -. SSH .-> APP
-  PC -. tylko odczyt .-> GC
 ```
 
-**Zasada nadrzędna:** wyłączenie PC nie zatrzymuje apki, jej logów, metryk ani kopii. Bez `ops-stack` nie da się
-tylko wdrożyć nowej wersji. Sprawdzone na żywo: [specs/4-postgres-backups/quickstart.md](specs/4-postgres-backups/quickstart.md), krok 8.
+**The rule:** turning the PC off stops neither an app, nor its logs and metrics, nor its backups. The only thing
+that needs `ops-stack` is shipping a new version. Verified live: Coolify stopped for over an hour while an app kept
+archiving to B2 ([quickstart, step 8](specs/4-postgres-backups/quickstart.md)).
 
 ### Deploy
 
@@ -67,115 +69,173 @@ sequenceDiagram
   participant CI as GitHub Actions
   participant CF as Cloudflare Tunnel
   participant CO as Coolify (PC)
-  participant VPS as VPS apki
+  participant VPS as App VPS
   Dev->>GH: push
-  GH->>CI: wspólny app-ci.yml (build, testy, obraz)
-  GH->>CF: webhook (podpis HMAC)
-  CF->>CO: tylko ścieżka webhooka, reszta 404
-  CO->>VPS: SSH: build i start kontenera
-  VPS-->>CO: /api/health, potem /api/ready
+  GH->>CI: shared app-ci.yml (build, tests, image)
+  GH->>CF: webhook (HMAC-signed)
+  CF->>CO: only the webhook path, everything else 404
+  CO->>VPS: SSH: build and start the container
+  VPS-->>CO: /api/health, then /api/ready
 ```
 
-### Kopie bazy
+### Database backups
 
 ```mermaid
 flowchart LR
-  PG[(Postgres)] -- archive_command, co <=60 s --> W[WAL-G]
-  T[app-backup.timer, co godzinę] --> BASE[kopia bazowa co 24 h]
-  T --> DUMP[pg_dump co 7 dni]
-  W --> P["B2: pitr/ (14 dni)"]
+  PG[(Postgres)] -- archive_command, at most every 60 s --> W[WAL-G]
+  T[app-backup.timer, hourly] --> BASE[base backup every 24 h]
+  T --> DUMP[pg_dump every 7 days]
+  W --> P["B2 pitr/ (14 days)"]
   BASE --> P
-  DUMP --> L["B2: ltr/ (12 miesięcy)"]
-  P & L -. odtworzenie z kluczem z KeePassXC .-> R[app-backup restore / restore-dump]
+  DUMP --> L["B2 ltr/ (12 months)"]
+  P & L -. restore with the key from KeePassXC .-> R[app-backup restore / restore-dump]
+  A[GitHub Actions, every 6 h] -. list-only key .-> P & L
 ```
 
-Klucz B2 na VPS-ie może tylko czytać i zapisywać. Nie usunie kopii ani nie zmieni reguł retencji, więc przejęty serwer
-nie zniszczy historii. Co 6 godzin GitHub Actions sprawdza buckety z zewnątrz (`backup-audit.yml`) i alarmuje, gdy coś
-ukryto, nadpisano albo kopie przestały powstawać. Szczegóły: [ADR-0012](docs/adr/0012-app-database-backups-with-wal-g-on-b2.md).
+The VPS's B2 key can read and write, never delete or change retention, so a compromised server cannot destroy
+history. A restore never lets the private key meet the restored data. Every 6 hours a GitHub Actions workflow
+(`backup-audit.yml`) checks every bucket from outside and fails, which e-mails the owner, when files were hidden or
+overwritten or backups stopped. Details: [ADR-0012](docs/adr/0012-app-database-backups-with-wal-g-on-b2.md),
+[ADR-0013](docs/adr/0013-one-gpg-key-pair-private-key-offline.md).
 
-## Szybki start
+## Screenshots
 
-Wymagania: Linux, `terraform`, `uv`, `gh`, `jq`, Docker (przez `sudo`), konta Hetzner, Cloudflare, Backblaze i Grafana
-Cloud. Pełna procedura od zera, łącznie z kopiami i tokenami: [SETUP.md](SETUP.md).
+Installation-specific names are blurred.
+
+**Grafana: one dashboard for every app.** Host metrics, the hourly backup status entries, log volume by level and the
+logs themselves; the app is picked at the top.
+
+![Grafana dashboard: host metrics and backup status](docs/images/grafana-dashboard.png)
+
+![Grafana dashboard: log volume and container logs, here WAL-G uploading WAL segments](docs/images/grafana-logs.png)
+
+**Coolify: the deploy orchestrator on the operator's machine.** One project per app (application + database), and
+the deployment history: webhook deploys from pushes, API deploys from `new-app.yml`, a failed deploy that left the
+previous version running.
+
+![Coolify: an app's project with its application and database](docs/images/coolify-project.png)
+
+![Coolify: deployment history of an app](docs/images/coolify-deployments.png)
+
+## Monthly cost
+
+Prices without VAT, December 2026; check the providers before relying on them.
+
+| Item | Cost | Notes |
+|---|---|---|
+| Hetzner Cloud CX23, per app | ~€5.99 | 2 vCPU, 4 GB RAM, IPv4 included; Hetzner changed prices twice in 2026 |
+| Backblaze B2, per app | ~€0-0.10 | first 10 GB free, then $6.95/TB; restore downloads free up to 3x stored data |
+| Domain | ~€1 | a `.dev` domain is about €12 a year, shared by all apps |
+| Grafana Cloud | €0 | free tier: 10k active series, 50 GB logs, 14-day retention |
+| Cloudflare (DNS, proxy, WAF, Tunnel) | €0 | free plan |
+| GitHub (repositories, Actions) | €0 | private repositories: 2,000 Actions minutes free; the backup audit uses ~120 |
+| Coolify | €0 | self-hosted on the operator's machine |
+| **One app** | **~€7** | each further app adds ~€6 |
+
+## Getting started
+
+Requirements: Linux, `terraform`, `uv`, `gh`, `jq`, Docker (through `sudo`), and accounts at Hetzner, Cloudflare,
+Backblaze and Grafana Cloud. The full procedure from zero, including backups and token lifetimes, is in
+[SETUP.md](SETUP.md) (in Polish).
 
 ```bash
-# 1. Coolify lokalnie (raz)
+# 0. Settings of this installation (outside Git): domain, GitHub owner, Grafana Cloud endpoints
+cp ops-stack.example.yml ops-stack.yml                   # and fill it in
+cp terraform/backend.hcl.example terraform/backend.hcl   # name of the Terraform state bucket
+
+# 1. Coolify, locally (once)
 coolify/init-env.sh && (cd coolify && sudo docker compose up -d)
 
-# 2. Serwer, bucket i klucz B2 dla nowej apki: wpis w terraform/terraform.tfvars, potem
+# 2. Server, B2 bucket and key for a new app: add it to terraform/terraform.tfvars, then
+terraform -chdir=terraform init -backend-config=backend.hcl
 terraform -chdir=terraform apply
 
-# 3. Baseline na VPS-ie: Docker, Alloy, backup, wpis w Coolify
-cd ansible && uv run ansible-playbook baseline.yml -l <nazwa>
+# 3. VPS baseline: Docker, Alloy, backups, Coolify server entry
+cd ansible && uv run ansible-playbook baseline.yml -l <name>
 
-# 4. Repo z szablonu, DNS, baza, webhook i pierwszy deploy
-uv run ansible-playbook new-app.yml -l <nazwa>
+# 4. Repository from the template, DNS, database, webhook and the first deploy
+uv run ansible-playbook new-app.yml -l <name>
 ```
 
-Apka jest potem pod `https://<nazwa>-app.example.com`. Wymagania wobec apki: [APP_CONTRACT.md](APP_CONTRACT.md).
+The app then answers at `https://<name>-app.<domain>`. What an app must provide: [APP_CONTRACT.md](APP_CONTRACT.md).
 
-Najczęstsze czynności:
+Day to day:
 
-| Co | Jak |
+| Task | How |
 |---|---|
-| nowa wersja apki | `git push` do `main` w repo apki |
-| stan kopii | `ssh root@<ip> app-backup status` albo panel "Backup" w Grafanie |
-| odtworzenie bazy | [SETUP.md, "Odtworzenie bazy apki"](SETUP.md#odtworzenie-bazy-apki) |
-| nowy PC | [SETUP.md, "Nowy PC, gdy jest kopia"](SETUP.md#nowy-pc-gdy-jest-kopia) |
+| ship a new version | `git push` to `main` in the app's repository |
+| backup state | `ssh root@<ip> app-backup status`, or the "Backup" panel in Grafana |
+| restore a database | [SETUP.md, "Odtworzenie bazy apki"](SETUP.md#odtworzenie-bazy-apki) |
+| new PC | [SETUP.md, "Nowy PC, gdy jest kopia"](SETUP.md#nowy-pc-gdy-jest-kopia) |
 
-## Struktura
+## Repository layout
 
 ```text
 .
-├── terraform/            serwery, zapory, buckety i klucze B2; stan w B2
-│   └── modules/          app-vps (serwer + zapora), app-backup (bucket + klucz)
+├── ops-stack.example.yml  settings of an installation (copy to ops-stack.yml, outside Git)
+├── terraform/             servers, firewalls, B2 buckets and keys; state in B2
+│   └── modules/           app-vps (server + firewall), app-backup (bucket + key)
 ├── ansible/
-│   ├── baseline.yml      konfiguracja każdego VPS-a
-│   ├── new-app.yml       nowa apka od repo do pierwszego deployu
-│   ├── roles/            docker, alloy, coolify_server, backup, new_app
-│   └── tests/            testy offline na atrapach API + test app-backup na prawdziwym Postgresie
-├── coolify/              compose Coolify i tunelu, ustawienia Dockera, testy konfiguracji
-├── backup/               codzienna kopia bazy Coolify (restic -> B2) i jej odtworzenie
-├── grafana/              wspólny dashboard apek
-├── .github/workflows/    app-ci.yml (wspólne CI app-*), backup-audit.yml (audyt kopii z zewnątrz)
-├── specs/                specyfikacja, plan, research i wyniki prób każdej zmiany
-├── docs/adr/             decyzje architektoniczne
-├── SETUP.md              odtworzenie wszystkiego od zera
-├── APP_CONTRACT.md       co musi spełniać apka
-└── CHANGELOG.md          historia zmian
+│   ├── baseline.yml       setup of every VPS
+│   ├── new-app.yml        a new app, from repository to first deploy
+│   ├── roles/             docker, alloy, backup, coolify_server, new_app
+│   └── tests/             offline tests against fake APIs, app-backup test on a real Postgres
+├── coolify/               Coolify and tunnel compose files, Docker settings, config tests
+├── backup/                daily backup of the Coolify database (restic -> B2) and its restore
+├── grafana/               the shared app dashboard
+├── .github/workflows/     app-ci.yml (shared CI of app-*), backup-audit.yml (backup audit from outside)
+├── specs/                 spec, plan, research, contracts and live test results of every change
+├── docs/adr/              architecture decision records
+├── SETUP.md               rebuild everything from zero
+├── APP_CONTRACT.md        what an app must provide
+└── CHANGELOG.md           history of changes
 ```
 
-Katalogi z własnymi zasadami mają `NOTES.md` (pułapki, konwencje, sposób testowania).
+Directories with their own rules carry a `NOTES.md` (pitfalls, conventions, how to test).
 
-## Jak prowadzony jest projekt
+## How the project is run
 
-- **Zmiana = issue -> specyfikacja -> plan -> zadania -> PR.** Każda większa zmiana ma folder w [`specs/`](specs/) z
-  `spec.md`, `plan.md`, `research.md`, kontraktami i `quickstart.md` z wynikami prób na żywym serwerze.
-- **Decyzje** w [`docs/adr/`](docs/adr/). Decyzja zastąpiona nie znika, tylko dostaje status *Superseded*.
-- **Commity** według [Conventional Commits](https://www.conventionalcommits.org), jeden commit na zadanie.
-  Gałęzie `issue-<numer>`. Do `main` tylko przez PR.
-- **Historia** w [CHANGELOG.md](CHANGELOG.md) ([Keep a Changelog](https://keepachangelog.com/pl/1.1.0/)).
-- **Testy** bez dostępu do prawdziwych usług:
+Every change goes through [**ai-sdlc-plugin**](https://github.com/rootsher/ai-sdlc-plugin), a plugin
+by the same author that turns a GitHub issue into a spec-driven, gated, reviewed pull request:
+
+1. **Issue -> spec.** `/ai-sdlc:work #<n>` pulls the issue and writes `specs/<n>-<name>/spec.md` with
+   [spec-kit](https://github.com/github/spec-kit); open questions are settled with the operator first.
+2. **Plan -> gate.** `plan.md`, `research.md`, contracts and a `quickstart.md` of live checks. Infrastructure, security
+   and data changes stop here until a human approves the plan (`status.yaml` records who and when).
+3. **Tasks -> code.** `tasks.md`, one Conventional Commit per task on an `issue-<n>` branch, specialist subagents for
+   Terraform, Ansible, PostgreSQL and tests.
+4. **Review.** A code-reviewer and, for infrastructure or data, a security-auditor review the whole diff; their
+   findings are fixed before the pull request.
+5. **Pull request + handoff.** The PR closes the issue; `handoff.md` records the state for the next session.
+
+Alongside that:
+
+- **Decisions** live in [`docs/adr/`](docs/adr/). A replaced decision is not deleted; it is marked *Superseded*.
+- **History** is in [CHANGELOG.md](CHANGELOG.md) ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/)).
+- **Tests** run without any real service:
 
   ```bash
-  ansible/tests/offline.sh          # Ansible, inwentarz, new-app.yml na atrapach API
-  coolify/tests/config.sh           # compose i trasy tunelu
-  backup/tests/offline.sh           # kopia bazy Coolify
+  ansible/tests/offline.sh                        # Ansible, inventory, new-app.yml against fake APIs
+  coolify/tests/config.sh                         # compose files and tunnel routes
+  backup/tests/offline.sh                         # Coolify database backup
+  python3 -m unittest discover -s .github/scripts # backup audit rules
   ```
 
-- **Sekrety** nigdy w Gicie w postaci jawnej: Ansible Vault, `terraform.tfvars` i `.env` poza repo, klucze
-  prywatne tylko w KeePassXC. Lista tokenów z datami ważności: [SETUP.md, "Tokeny"](SETUP.md#tokeny).
+- **Secrets** are never in Git in the clear: Ansible Vault, `terraform.tfvars`, `.env` and `ops-stack.yml` stay
+  outside the repository, private keys only in KeePassXC.
+- **Language:** code, commits, ADRs and this README in English; specs and operator docs (`SETUP.md`,
+  `APP_CONTRACT.md`) in Polish.
 
 ## Status
 
-| Issue | Zakres | Stan |
+| Issue | Scope | State |
 |---|---|---|
-| [#1](https://github.com/rootsher/ops-stack/issues/1) | Terraform: VPS i zapora w Hetzner | gotowe |
-| [#2](https://github.com/rootsher/ops-stack/issues/2) | Coolify lokalnie + Cloudflare Tunnel | gotowe |
-| [#3](https://github.com/rootsher/ops-stack/issues/3) | Ansible: wspólny baseline VPS | gotowe |
-| [#5](https://github.com/rootsher/ops-stack/issues/5) | Grafana Cloud + Alloy, podział na apki | gotowe |
-| [#9](https://github.com/rootsher/ops-stack/issues/9) | Szablon apki, wspólne CI, `new-app.yml` | gotowe |
-| [#4](https://github.com/rootsher/ops-stack/issues/4) | Kopie Postgresa PITR + LTR na B2 | sprawdzone na `demo`, w PR |
+| #1 | Terraform: VPS and firewall on Hetzner | done |
+| #2 | Coolify locally + Cloudflare Tunnel | done |
+| #3 | Ansible: shared VPS baseline | done |
+| #5 | Grafana Cloud + Alloy, per-app breakdown | done |
+| #9 | App template, shared CI, `new-app.yml` | done |
+| #4 | Postgres PITR + LTR backups to B2, backup audit | done |
 
-Świadomie odłożone: Cloudflare Access na tunelu, Authenticated Origin Pulls, własne reguły WAF, alerty per apka,
-automatyczne próby odtwarzania.
+Deliberately deferred: Cloudflare Access on the tunnel, Authenticated Origin Pulls, custom WAF rules, per-app alerts,
+automated restore drills.

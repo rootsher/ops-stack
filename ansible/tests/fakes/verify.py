@@ -11,7 +11,7 @@ cmd, path, app = sys.argv[1:4]
 S = json.load(open(path))
 name = f"app-{app}"
 domain = f"{app}-app.example.com"
-repo = f"rootsher/{name}"
+repo = f"example-owner/{name}"
 bad = []
 HOST = "/opt/app-backup/mount"
 CONF = ["listen_addresses = '*'", "archive_mode = on", "archive_timeout = 60", """archive_command = '/opt/app-backup/archive-wal "%p"'"""]
@@ -41,7 +41,7 @@ def facts():
 def check(ip, once):
     r, rec, pr, key, a, d = facts()
     ok(r.get("private") is True, "repository is not private")
-    ok(r.get("template_repository", {}).get("full_name") == "rootsher/app-template", "repository not from the template")
+    ok(r.get("template_repository", {}).get("full_name") == "example-owner/app-template", "repository not from the template")
     rc = one(rec, "dns record")
     ok(rc.get("type") == "A" and rc.get("content") == ip and rc.get("proxied") is True, f"dns record wrong: {rc}")
     ok(rc.get("comment") == "managed by ops-stack", "dns record comment")
@@ -114,7 +114,7 @@ def check(ip, once):
                 x["path"] = "/deploy#db"
         def idx(svc, method, rx):
             return [i for i, x in enumerate(L) if x["svc"] == svc and x["method"] == method and re.fullmatch(rx, x["path"])]
-        for what, svc, mth, rx in (("repo", "gh", "POST", "repos/rootsher/app-template/generate"), ("dns", "cf", "POST", "/zones/zone1/dns_records"),
+        for what, svc, mth, rx in (("repo", "gh", "POST", "repos/example-owner/app-template/generate"), ("dns", "cf", "POST", "/zones/zone1/dns_records"),
                                    ("project", "coolify", "POST", "/projects"), ("key", "coolify", "POST", "/security/keys"),
                                    ("github key", "gh", "POST", f"repos/{repo}/keys"), ("app", "coolify", "POST", "/applications/private-deploy-key"),
                                    ("db", "coolify", "POST", "/databases/postgresql"), ("env", "coolify", "POST", r"/applications/[\w-]+/envs"),
@@ -137,7 +137,7 @@ def check(ip, once):
         hook_i = idx("gh", "POST", f"repos/{repo}/hooks")
         ok(sec_i and hook_i and min(sec_i) < min(hook_i), "webhook secret must be set in Coolify before the GitHub hook")
         ok(L and L[-1]["path"] == "/deploy", "the deployment must be the last write")
-        ok(all(not x["path"].startswith("repos/") or x["path"].startswith(f"repos/{repo}/") or x["path"] == "repos/rootsher/app-template/generate"
+        ok(all(not x["path"].startswith("repos/") or x["path"].startswith(f"repos/{repo}/") or x["path"] == "repos/example-owner/app-template/generate"
                for x in L), "write to another repository")
 
 
@@ -145,7 +145,7 @@ def summary():
     r, rec, pr, key, a, d = facts()
     ap, db = (a or [{}])[0], (d or [{}])[0]
     sec = ("manual_webhook_secret_github", "uuid", "project_uuid", "server_uuid", "private_key_uuid", "polls")
-    out = {"repos": sorted(k for k in S["repos"] if k != "rootsher/app-template"),
+    out = {"repos": sorted(k for k in S["repos"] if k != "example-owner/app-template"),
            "records": sorted((x["type"], x["name"], x["content"], x["proxied"], x.get("comment")) for x in S["records"]),
            "projects": sorted(x["name"] for x in S["projects"]), "keys": sorted(x["name"] for x in S["keys"]),
            "apps": [{k: v for k, v in x.items() if k not in sec} for x in S["apps"]],

@@ -40,7 +40,9 @@ uv run ansible-playbook new-app.yml -l demo
   (opis w nagłówku). `offline.sh` go nie uruchamia.
 - `roles/backup/`: WAL-G, `app-backup`, skrypty dla kontenera bazy (`files/`), timery systemd, klucz publiczny GPG
   (`files/backup-public.asc`). Kontrakt: `specs/4-postgres-backups/contracts/`.
-- `group_vars/all.yml`: przypięte wersje Dockera i Alloy, adresy Grafana Cloud (bez sekretów).
+- `group_vars/all.yml`: przypięte wersje Dockera i Alloy (bez sekretów).
+- `../ops-stack.yml` (poza Gitem, wzór `ops-stack.example.yml`): ustawienia instalacji, czyli domena, właściciel na
+  GitHubie, adresy Grafana Cloud. Oba playbooki ładują go przez `vars_files`. Testy używają `tests/ops-stack.test.yml`.
 - `roles/alloy/templates/config.alloy.j2`: konfiguracja Alloy. `roles/alloy/tasks/delivery.yml`: dowód dostarczenia.
 - `secrets.yml`: zaszyfrowany Vault, poza Gitem; zmiany przez `ansible-vault edit`. Nie czytać i nie
   odszyfrowywać. Nazwy pól: `secrets.example.yml`.

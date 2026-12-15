@@ -34,10 +34,9 @@ cat >"$W/secrets.yml" <<YML
 coolify_api_token: "1|$(printf 'q%.0s' {1..40})"
 grafana_cloud_token: "$DUMMY_TOKEN"
 YML
-cat >"$TMP/extra.yml" <<'YML'
-grafana_cloud_prometheus_url: "https://prometheus.example.invalid/api/prom/push"
-grafana_cloud_prometheus_user: "123456"
-YML
+# The installation's settings (ops-stack.yml next to the work copy), example values only.
+cp "$HERE/ops-stack.test.yml" "$TMP/ops-stack.yml"
+echo "{}" >"$TMP/extra.yml"
 export APPS_JSON='{"alpha":{"ip":"192.0.2.10"},"beta":{"ip":"192.0.2.11"}}'
 export BACKUPS_JSON='{"alpha":{"bucket":"b-alpha","key_id":"id-alpha","key":"key-alpha"},"beta":{"bucket":"b-beta","key_id":"id-beta","key":"key-beta"}}'
 cd "$W" || exit 1
@@ -106,7 +105,7 @@ if grep -q 'expected Ubuntu 24.04' "$TMP/vault.out"; then
 # ---- 4. rendered config.alloy ----
 render() { # app, output
   ansible "$1" -i inventory.sh -c local -m ansible.builtin.template \
-    -e "@secrets.yml" -e "@$TMP/extra.yml" -e "@roles/alloy/defaults/main.yml" \
+    -e "@secrets.yml" -e "@$TMP/extra.yml" -e "@$TMP/ops-stack.yml" -e "@roles/alloy/defaults/main.yml" \
     -a "src=$W/roles/alloy/templates/config.alloy.j2 dest=$2" >"$TMP/render.out" 2>&1
 }
 if render alpha "$TMP/alpha.alloy" && render beta "$TMP/beta.alloy"; then
