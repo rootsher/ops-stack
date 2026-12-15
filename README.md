@@ -1,6 +1,6 @@
 # ops-stack
 
-A control plane for a small ecosystem of web apps: server provisioning, deploys, telemetry and database backups.
+A control plane for a fleet of web apps: server provisioning, deploys, telemetry and database backups.
 Every app gets its own repository and its own VPS, and production
 **does not depend** on `ops-stack` being switched on.
 
@@ -116,6 +116,30 @@ deployment history: webhook deploys from pushes, API deploys from `new-app.yml`.
 (WAL segments under `pitr/`, weekly dumps under `ltr/`), plus the Coolify backup and the Terraform state. In
 Cloudflare every app record is proxied, and the only tunnel route is the GitHub webhook path.
 
+## How far it scales
+
+Every app is isolated on its own server, so adding apps adds capacity instead of sharing it. The limits that matter
+come from the accounts behind it, not from `ops-stack`. Figures below are for the default CX23 server and the free or
+entry plans; the "per app" column is measured on a running app where noted.
+
+| Dimension | Default limit | Why | When you hit it |
+|---|---|---|---|
+| Apps per installation | ~95 | one B2 bucket per app, B2 allows 100 buckets per account (3 are infrastructure) | ask Backblaze for more buckets |
+| Apps on the Grafana free tier | ~55 | ~170 active series per app (measured), free tier is 10,000 | paid Grafana Cloud, or fewer scrape targets |
+| Apps per Cloudflare zone | ~190 | one DNS record per app, a free zone holds 200 | a second zone (domain) |
+| Servers | Hetzner account limit | Hetzner sets a per-project server limit | raise it in a support request |
+| CPU and memory per app | 2 vCPU, 4 GB RAM | CX23; app, database and build share it | bigger `server_type` per app in `terraform.tfvars` |
+| Database size per app | ~15 GB | 40 GB disk; a restore needs twice the live data free | bigger server type or a Hetzner volume |
+| Point-in-time recovery | 14 days | B2 lifecycle rules (`pitr/` hidden after 16 days) | change `days_visible` in `terraform/modules/app-backup` |
+| Weekly dumps kept | 12 months | B2 lifecycle rules (`ltr/`) | same module |
+| Data loss on a lost server | about 1 minute | WAL is archived at least every 60 s (measured 58-61 s) | lower `archive_timeout` |
+| Public traffic | Cloudflare edge | static assets and cached pages are served by Cloudflare; only dynamic requests reach the VPS | Cloudflare cache rules, a bigger server |
+| Log volume | 50 GB per month for all apps | Grafana free tier, 14-day retention | log less, or a paid tier |
+| CI minutes | 2,000 per month for private app repositories | GitHub free plan; public repositories are unlimited | make app repositories public or a paid plan |
+
+`ops-stack` itself is not in the request path: Coolify and the rest only run during provisioning and deploys, so the
+machine that runs them can be small and can be switched off between deploys.
+
 ## Monthly cost
 
 Prices without VAT, December 2026; check the providers before relying on them.
@@ -223,17 +247,3 @@ Alongside that:
   outside the repository, private keys only in KeePassXC.
 - **Language:** code, commits, ADRs and this README in English; specs and operator docs (`SETUP.md`,
   `APP_CONTRACT.md`) in Polish.
-
-## Status
-
-| Issue | Scope | State |
-|---|---|---|
-| #1 | Terraform: VPS and firewall on Hetzner | done |
-| #2 | Coolify + Cloudflare Tunnel | done |
-| #3 | Ansible: shared VPS baseline | done |
-| #5 | Grafana Cloud + Alloy, per-app breakdown | done |
-| #9 | App template, shared CI, `new-app.yml` | done |
-| #4 | Postgres PITR + LTR backups to B2, backup audit | done |
-
-Deliberately deferred: Cloudflare Access on the tunnel, Authenticated Origin Pulls, custom WAF rules, per-app alerts,
-automated restore drills.
