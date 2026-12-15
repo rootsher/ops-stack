@@ -65,14 +65,15 @@ Decided in chat (2026-06-15); implementation progress is tracked in the issues b
   the app's internal stack. A shared Ansible playbook provides this baseline, including the database
   backup. The apps themselves will usually (not necessarily) share one
   internal stack: **Next.js + React + Node + Postgres**.
-- **Telemetry (logs + metrics)**: **Grafana Cloud** (hosted, free tier first: 10k active
+- **Telemetry (logs, metrics, traces, browser)**: **Grafana Cloud** (hosted, free tier first: 10k active
   series, 50GB each logs/traces/profiles, 14-day retention). Self-hosting Grafana/Loki/Mimir
   next to `ops-stack` was deliberately rejected - the ingest path needs an always-on, publicly
   reachable service, which the `ops-stack` machine is not required to be. Per-app separation is via an `app` label set from
   the provisioning variable, not via separate Grafana Cloud stacks (that would fragment the
   free-tier quota). One Grafana stack, one dashboard templated with an `$app` picker variable:
   adding app N+1 needs zero manual Grafana work. Logs are read from journald (container logs
-  included, via Docker's journald driver); host metrics only, since each VPS runs one app.
+  included, via Docker's journald driver). Metrics: host, Traefik (HTTP traffic) and PostgreSQL; traces over OTLP
+  through Alloy on the VPS; Grafana Faro in the browser. ADRs 0015 to 0017.
 - **Backups (PITR + LTR)**: **Backblaze B2**, deliberately off-Hetzner for real
   disaster-recovery isolation. Each app's VPS runs **WAL-G 3.0.9** (pinned: from 3.0.10 base
   backups to B2 fail, [wal-g#2874](https://github.com/wal-g/wal-g/issues/2874)) against its own

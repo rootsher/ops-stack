@@ -88,12 +88,10 @@
         ConfigureWithoutCarrier=yes
   loop_control:
     label: "{{ item.name }}"
-  register: alloy_otlp_netdev
+  notify: Reload networkd
 
 - name: Alloy | create the interface now
-  ansible.builtin.command: networkctl reload
-  when: alloy_otlp_netdev.changed
-  changed_when: true
+  ansible.builtin.meta: flush_handlers
 
 - name: Alloy | wait for the OTLP address
   ansible.builtin.command: ip -4 -o addr show dev otlp0

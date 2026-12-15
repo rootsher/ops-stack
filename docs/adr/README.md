@@ -20,3 +20,5 @@ Format and rules: [ADR-0001](0001-record-architecture-decisions.md). New record:
 | [0013](0013-one-gpg-key-pair-private-key-offline.md) | One GPG key pair for backups, private key only offline | 2026-12-13 | Accepted |
 | [0014](0014-apps-use-a-plain-database-role.md) | Apps connect as a plain database role | 2026-12-13 | Accepted |
 | [0015](0015-proxy-metrics-and-access-logs.md) | Traefik metrics and access logs with client addresses | 2026-12-15 | Accepted |
+| [0016](0016-traces-and-browser-telemetry.md) | Traces through Alloy on a fixed local address, Faro from the browser | 2026-12-15 | Accepted |
+| [0017](0017-postgres-monitoring.md) | PostgreSQL metrics and slow queries through a read-only role | 2026-12-15 | Accepted |

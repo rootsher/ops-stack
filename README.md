@@ -10,7 +10,7 @@ Every app gets its own repository and its own VPS, and production
 | Server setup | Ansible: Docker, Grafana Alloy, database backups |
 | Deploys | Coolify (self-hosted), plus a Cloudflare Tunnel that lets only GitHub webhooks in |
 | CI | GitHub Actions, one shared workflow for every `app-*` repository |
-| Telemetry | Grafana Cloud: host metrics, HTTP traffic and access logs, all logs; one dashboard with an app picker |
+| Telemetry | Grafana Cloud: metrics, logs, traces, PostgreSQL slow queries and browser errors; one dashboard with an app picker |
 | Backups | Backblaze B2: 14 days of point-in-time recovery and weekly dumps kept 12 months (WAL-G), GPG-encrypted |
 | Public traffic | Cloudflare (proxy, WAF, DDoS) in front of every app |
 
@@ -62,30 +62,36 @@ archiving to B2 ([quickstart, step 8](specs/4-postgres-backups/quickstart.md)).
 
 ### Observability
 
-Everything is sent from the VPS straight to Grafana Cloud by Grafana Alloy; nothing passes through `ops-stack`.
+Each VPS sends its own telemetry to Grafana Cloud, the browser sends straight there too; nothing passes through
+`ops-stack`. One dashboard covers every app (picked at the top) and links to everything else: the app, its
+repository and CI, Coolify, traces, the frontend view and the providers.
 
 ```mermaid
 flowchart LR
+  B((Browser)) -- Faro: errors, Web Vitals --> F
+  B -. via Cloudflare .-> TR
   subgraph VPS["App VPS"]
     direction LR
-    U((User)) -. via Cloudflare .-> TR[Traefik]
-    TR --> APPC[app container]
-    APPC --- DB[(Postgres)]
-    TR -- JSON access log --> J[journald]
+    TR[Traefik] --> APPC[app container]
+    APPC --- DB[(PostgreSQL)]
+    TR -- access log --> J[journald]
     APPC -- stdout / stderr --> J
-    DB -- server log --> J
-    TR -- "/metrics (127.0.0.1)" --> AL[Grafana Alloy]
-    H[host: CPU, memory, disk, network] --> AL
+    DB -- slow query log --> J
+    TR -- metrics --> AL[Grafana Alloy]
+    DB -- pg_stat_statements --> AL
+    APPC -- OTLP traces --> AL
+    H[host] -- metrics --> AL
     J --> AL
   end
-  AL -- metrics --> P[Prometheus]
-  AL -- logs --> L[Loki]
   subgraph GC["Grafana Cloud"]
-    P
-    L
+    P[Prometheus]
+    L[Loki]
+    T[Tempo]
+    F[Frontend Observability]
     D[Apps dashboard]
   end
-  P & L --> D
+  AL --> P & L & T
+  P & L & T --> D
 ```
 
 | Dashboard section | What it shows | Source |
@@ -93,8 +99,14 @@ flowchart LR
 | Host | CPU, memory, disk, load, network, disk I/O, active series | node metrics |
 | HTTP traffic | requests/s, 4xx and 5xx share, p50/p95/p99 latency, top paths, slowest paths, top client IPs with country | Traefik metrics and access log |
 | Access log | every request: status, method, path, duration, client IP, country, user agent | Traefik access log |
+| Traces | slowest requests, each opening the full trace: Next.js render and every database query | OpenTelemetry in the app, Tempo |
+| PostgreSQL | up, connections, size, cache hit ratio, deadlocks, transactions, most expensive statements, every statement over 500 ms | `pg_stat_statements`, slow query log |
 | Backup | one status entry per hour | `app-backup` |
 | Logs | everything else from the journal, by level, with a search box | journald (app, database, system) |
+| Frontend (linked) | JavaScript errors, Web Vitals, sessions, page views | Grafana Faro in the browser |
+
+A new app gets all of it from `baseline.yml` and `new-app.yml`; only the Faro collector is created by hand
+([SETUP.md](SETUP.md), step 11).
 
 ### Deploy
 
@@ -136,21 +148,30 @@ overwritten or backups stopped. Details: [ADR-0012](docs/adr/0012-app-database-b
 
 ## Screenshots
 
-Installation-specific names are blurred or replaced with examples. Click a picture for the full size.
+Installation-specific names are replaced with examples. Click a picture for the full size.
 
-| Grafana: metrics and backup status | Grafana: logs | Coolify: an app's project | Coolify: deployments |
-|---|---|---|---|
-| <a href="docs/images/grafana-dashboard.png"><img src="docs/images/grafana-dashboard.png" alt="Grafana dashboard: host metrics and backup status entries"></a> | <a href="docs/images/grafana-logs.png"><img src="docs/images/grafana-logs.png" alt="Grafana dashboard: log volume by level and container logs"></a> | <a href="docs/images/coolify-project.png"><img src="docs/images/coolify-project.png" alt="Coolify: an app's project with its application and database"></a> | <a href="docs/images/coolify-deployments.png"><img src="docs/images/coolify-deployments.png" alt="Coolify: deployment history of an app"></a> |
+### Grafana
 
-| Backblaze B2: buckets | Backblaze B2: encrypted WAL segments | Cloudflare: DNS records | Cloudflare: webhook tunnel |
-|---|---|---|---|
-| <a href="docs/images/backblaze-buckets.png"><img src="docs/images/backblaze-buckets.png" alt="Backblaze B2: the app bucket, the Coolify backup bucket and the Terraform state bucket"></a> | <a href="docs/images/backblaze-wal.png"><img src="docs/images/backblaze-wal.png" alt="Backblaze B2: encrypted WAL segments and backup labels of one app"></a> | <a href="docs/images/cloudflare-dns.png"><img src="docs/images/cloudflare-dns.png" alt="Cloudflare: proxied record of an app and the tunnel record for webhooks"></a> | <a href="docs/images/cloudflare-tunnel.png"><img src="docs/images/cloudflare-tunnel.png" alt="Cloudflare: the webhook tunnel"></a> |
+| | |
+|---|---|
+| <a href="docs/images/grafana-dashboard.png"><img src="docs/images/grafana-dashboard.png" alt="Grafana: host metrics and dashboard links"></a><br>Host metrics, with links to the app, its repository, CI, Coolify, traces and the providers | <a href="docs/images/grafana-http.png"><img src="docs/images/grafana-http.png" alt="Grafana: HTTP traffic from Traefik"></a><br>HTTP traffic: requests by status, 4xx and 5xx share, latency percentiles |
+| <a href="docs/images/grafana-access-log.png"><img src="docs/images/grafana-access-log.png" alt="Grafana: paths, clients and access log"></a><br>Top and slowest paths, top clients, the access log | <a href="docs/images/grafana-traces.png"><img src="docs/images/grafana-traces.png" alt="Grafana: traces table and PostgreSQL state"></a><br>Slowest requests from OpenTelemetry, and the database state |
+| <a href="docs/images/grafana-trace.png"><img src="docs/images/grafana-trace.png" alt="Grafana Tempo: a trace with its spans"></a><br>One request: Next.js render and the database query inside it | <a href="docs/images/grafana-postgres.png"><img src="docs/images/grafana-postgres.png" alt="Grafana: PostgreSQL panels"></a><br>PostgreSQL: transactions, connections, most expensive statements |
+| <a href="docs/images/grafana-slow-queries.png"><img src="docs/images/grafana-slow-queries.png" alt="Grafana: slow queries and backup status"></a><br>Every statement over 500 ms, and the hourly backup status | <a href="docs/images/grafana-logs.png"><img src="docs/images/grafana-logs.png" alt="Grafana: log volume and logs"></a><br>All other logs by level, with a search box |
+| <a href="docs/images/grafana-frontend.png"><img src="docs/images/grafana-frontend.png" alt="Grafana Frontend Observability"></a><br>Grafana Faro: page loads, JavaScript errors and Web Vitals from the browser |  |
 
-One Grafana dashboard serves every app (picked at the top): host metrics, hourly backup status entries, log volume
-and the logs. Coolify holds one project per app (application and database) and its
-deployment history: webhook deploys from pushes, API deploys from `new-app.yml`. Backblaze B2 holds one private bucket per app
-(WAL segments under `pitr/`, weekly dumps under `ltr/`), plus the Coolify backup and the Terraform state. In
-Cloudflare every app record is proxied, and the only tunnel route is the GitHub webhook path.
+### Coolify
+
+| | |
+|---|---|
+| <a href="docs/images/coolify-project.png"><img src="docs/images/coolify-project.png" alt="Coolify: an app project"></a><br>One project per app: the application and its database | <a href="docs/images/coolify-deployments.png"><img src="docs/images/coolify-deployments.png" alt="Coolify: deployment history"></a><br>Deployments: webhook deploys from pushes, API deploys from new-app.yml |
+
+### Backblaze B2 and Cloudflare
+
+| | |
+|---|---|
+| <a href="docs/images/backblaze-buckets.png"><img src="docs/images/backblaze-buckets.png" alt="Backblaze B2: buckets"></a><br>One private bucket per app, plus the Coolify backup and the Terraform state | <a href="docs/images/backblaze-wal.png"><img src="docs/images/backblaze-wal.png" alt="Backblaze B2: WAL segments"></a><br>Encrypted WAL segments and backup labels of one app |
+| <a href="docs/images/cloudflare-dns.png"><img src="docs/images/cloudflare-dns.png" alt="Cloudflare: DNS records"></a><br>The app record is proxied; hooks is the tunnel for GitHub webhooks | <a href="docs/images/cloudflare-tunnel.png"><img src="docs/images/cloudflare-tunnel.png" alt="Cloudflare: tunnel"></a><br>The webhook tunnel |
 
 ## How far it scales
 
@@ -161,7 +182,7 @@ entry plans; the "per app" column is measured on a running app where noted.
 | Dimension | Default limit | Why | When you hit it |
 |---|---|---|---|
 | Apps per installation | ~95 | one B2 bucket per app, B2 allows 100 buckets per account (3 are infrastructure) | ask Backblaze for more buckets |
-| Apps on the Grafana free tier | ~55 | ~170 active series per app (measured), free tier is 10,000 | paid Grafana Cloud, or fewer scrape targets |
+| Apps on the Grafana free tier | ~20 | 360-470 active series per app (measured: host, Traefik, PostgreSQL), free tier is 10,000 | paid Grafana Cloud, or drop collectors in `config.alloy.j2` |
 | Apps per Cloudflare zone | ~190 | one DNS record per app, a free zone holds 200 | a second zone (domain) |
 | Servers | Hetzner account limit | Hetzner sets a per-project server limit | raise it in a support request |
 | CPU and memory per app | 2 vCPU, 4 GB RAM | CX23; app, database and build share it | bigger `server_type` per app in `terraform.tfvars` |
@@ -170,7 +191,8 @@ entry plans; the "per app" column is measured on a running app where noted.
 | Weekly dumps kept | 12 months | B2 lifecycle rules (`ltr/`) | same module |
 | Data loss on a lost server | about 1 minute | WAL is archived at least every 60 s (measured 58-61 s) | lower `archive_timeout` |
 | Public traffic | Cloudflare edge | static assets and cached pages are served by Cloudflare; only dynamic requests reach the VPS | Cloudflare cache rules, a bigger server |
-| Log volume | 50 GB per month for all apps | Grafana free tier, 14-day retention | log less, or a paid tier |
+| Log volume | 50 GB per month for all apps | Grafana free tier, 14-day retention; the access log adds one line per request | log less, or a paid tier |
+| Traces | 50 GB per month for all apps | Grafana free tier, 14-day retention; every request is traced | sample in Alloy, or a paid tier |
 | CI minutes | 2,000 per month for private app repositories | GitHub free plan; public repositories are unlimited | make app repositories public or a paid plan |
 
 `ops-stack` itself is not in the request path: Coolify and the rest only run during provisioning and deploys, so the
