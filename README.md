@@ -1,5 +1,10 @@
 # ops-stack
 
+[![Backup audit](https://github.com/rootsher/ops-stack/actions/workflows/backup-audit.yml/badge.svg)](https://github.com/rootsher/ops-stack/actions/workflows/backup-audit.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![Terraform](https://img.shields.io/badge/IaC-Terraform%20%2B%20Ansible-7B42BC.svg)](terraform/)
+[![Template](https://img.shields.io/badge/apps-app--template-2ea44f.svg)](https://github.com/rootsher/app-template)
+
 A control plane for a fleet of web apps: server provisioning, deploys, telemetry and database backups.
 Every app gets its own repository and its own VPS, and production
 **does not depend** on `ops-stack` being switched on.
@@ -269,6 +274,7 @@ Day to day:
 ├── SETUP.md               rebuild everything from zero
 ├── APP_CONTRACT.md        what an app must provide
 ├── CHANGELOG.md           history of changes
+├── CONTRIBUTING.md        how to change this repository
 └── LICENSE                MIT
 ```
 
@@ -307,4 +313,17 @@ Alongside that:
 
 ## License
 
-[MIT](LICENSE), Konrad Kowalski ([@rootsher](https://github.com/rootsher)).
+MIT, see [`LICENSE`](LICENSE).
+
+## Decisions and reasoning
+
+[`docs/adr/`](docs/adr/) (one record per decision), [`specs/`](specs/) (spec, plan, research and live results of every
+change, in Polish).
+
+## Contributing
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+## Author
+
+Konrad Kowalski ([@rootsher](https://github.com/rootsher)).
