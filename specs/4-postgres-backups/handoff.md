@@ -2,7 +2,7 @@
 
 ## Co zrobiono
 
-- Wszystkie zadania T001-T022 w `tasks.md` są zamknięte. PR [#13](https://github.com/rootsher/ops-stack/pull/13), gałąź `issue-4`.
+- Wszystkie zadania T001-T022 w `tasks.md` są zamknięte. PR #13, gałąź `issue-4`.
 - Na `demo` działa nowa baza z kopiami w B2 (`example-app-demo`), rola `app` i timer `app-backup`. Stara baza bez kopii
   usunięta (dane próbne).
 - Próby na żywo (`quickstart.md`, kroki 1-8): stan Terraform w B2, kopie, odtworzenie do chwili i ze zrzutu, granice

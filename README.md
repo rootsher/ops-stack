@@ -100,22 +100,15 @@ overwritten or backups stopped. Details: [ADR-0012](docs/adr/0012-app-database-b
 
 ## Screenshots
 
-Installation-specific names are blurred.
+Installation-specific names are blurred. Click a picture for the full size.
 
-**Grafana: one dashboard for every app.** Host metrics, the hourly backup status entries, log volume by level and the
-logs themselves; the app is picked at the top.
+| Grafana: metrics and backup status | Grafana: logs | Coolify: an app's project | Coolify: deployments |
+|---|---|---|---|
+| <a href="docs/images/grafana-dashboard.png"><img src="docs/images/grafana-dashboard.png" alt="Grafana dashboard: host metrics and backup status entries"></a> | <a href="docs/images/grafana-logs.png"><img src="docs/images/grafana-logs.png" alt="Grafana dashboard: log volume by level and container logs"></a> | <a href="docs/images/coolify-project.png"><img src="docs/images/coolify-project.png" alt="Coolify: an app's project with its application and database"></a> | <a href="docs/images/coolify-deployments.png"><img src="docs/images/coolify-deployments.png" alt="Coolify: deployment history of an app"></a> |
 
-![Grafana dashboard: host metrics and backup status](docs/images/grafana-dashboard.png)
-
-![Grafana dashboard: log volume and container logs, here WAL-G uploading WAL segments](docs/images/grafana-logs.png)
-
-**Coolify: the deploy orchestrator on the operator's machine.** One project per app (application + database), and
-the deployment history: webhook deploys from pushes, API deploys from `new-app.yml`, a failed deploy that left the
-previous version running.
-
-![Coolify: an app's project with its application and database](docs/images/coolify-project.png)
-
-![Coolify: deployment history of an app](docs/images/coolify-deployments.png)
+One Grafana dashboard serves every app (picked at the top): host metrics, hourly backup status entries, log volume
+and the logs. Coolify on the operator's machine holds one project per app (application and database) and its
+deployment history: webhook deploys from pushes, API deploys from `new-app.yml`.
 
 ## Monthly cost
 
@@ -125,12 +118,11 @@ Prices without VAT, December 2026; check the providers before relying on them.
 |---|---|---|
 | Hetzner Cloud CX23, per app | ~€5.99 | 2 vCPU, 4 GB RAM, IPv4 included; Hetzner changed prices twice in 2026 |
 | Backblaze B2, per app | ~€0-0.10 | first 10 GB free, then $6.95/TB; restore downloads free up to 3x stored data |
-| Domain | ~€1 | a `.dev` domain is about €12 a year, shared by all apps |
 | Grafana Cloud | €0 | free tier: 10k active series, 50 GB logs, 14-day retention |
 | Cloudflare (DNS, proxy, WAF, Tunnel) | €0 | free plan |
 | GitHub (repositories, Actions) | €0 | private repositories: 2,000 Actions minutes free; the backup audit uses ~120 |
 | Coolify | €0 | self-hosted on the operator's machine |
-| **One app** | **~€7** | each further app adds ~€6 |
+| **One app** | **~€6** | each further app adds the same; plus the cost of a domain |
 
 ## Getting started
 

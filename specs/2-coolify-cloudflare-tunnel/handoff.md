@@ -2,7 +2,7 @@
 
 ## What was done
 
-- PR otwarty: <https://github.com/rootsher/ops-stack/pull/8> (`Closes #2`).
+- PR otwarty: PR #8 (`Closes #2`).
 - `coolify/` gotowe i uruchomione na maszynie `ops-stack`. Zadania T001-T012, T017, T018 zrobione.
 - Na żywo sprawdzone: start, trwałość danych po `down`/`up`, porty tylko na `127.0.0.1`,
   odrzucanie webhooków bez podpisu i z błędnym podpisem, przyjęcie poprawnego.

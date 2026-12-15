@@ -2,7 +2,7 @@
 
 ## What was done
 
-- PR otwarty: <https://github.com/rootsher/ops-stack/pull/10> (`Refs #3`, `Refs #5`).
+- PR otwarty: PR #10 (`Refs #3`, `Refs #5`).
 - Zadania T001-T011 gotowe: `ansible/` (playbook, role `docker`, `alloy`, `coolify_server`, testy
   offline), klucz operatora w `terraform/`, `grafana/app-dashboard.json`, dokumentacja.
 - Testy offline przechodzą. Rola Coolify sprawdzona na atrapie API, dowód dostarczenia na

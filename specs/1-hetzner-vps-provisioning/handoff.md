@@ -3,7 +3,7 @@
 ## What was done
 
 Pełny cykl `/ai-sdlc:work` dla issue #1 ukończony, PR otwarty:
-[https://github.com/rootsher/ops-stack/pull/6](https://github.com/rootsher/ops-stack/pull/6)
+PR #6
 (`Closes #1`).
 
 - Spec/plan/tasks napisane, plan zatwierdzony w czacie (`approve(plan)`, commit `0ba97c2`).

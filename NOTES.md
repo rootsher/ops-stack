@@ -98,11 +98,11 @@ to `rootsher/app-demo` deploys to the `demo` VPS at `demo-app.example.com` throu
 `hooks.example.com` tunnel. Five GitHub issues capture the minimal path to get one app
 running end-to-end (provisioned, deployable, observed, backed up), in dependency order:
 
-1. [#1](https://github.com/rootsher/ops-stack/issues/1) - Terraform: VPS + firewall on Hetzner
-2. [#2](https://github.com/rootsher/ops-stack/issues/2) - Coolify locally + Cloudflare Tunnel for GitHub webhooks
-3. [#3](https://github.com/rootsher/ops-stack/issues/3) - Ansible: shared agent baseline on the app VPS
-4. [#4](https://github.com/rootsher/ops-stack/issues/4) - Postgres PITR + LTR backups to Backblaze B2
-5. [#5](https://github.com/rootsher/ops-stack/issues/5) - Grafana Cloud + Alloy, per-app breakdown
+1. #1 - Terraform: VPS + firewall on Hetzner
+2. #2 - Coolify locally + Cloudflare Tunnel for GitHub webhooks
+3. #3 - Ansible: shared agent baseline on the app VPS
+4. #4 - Postgres PITR + LTR backups to Backblaze B2
+5. #5 - Grafana Cloud + Alloy, per-app breakdown
 
 #3 depends on #1 and #2 (needs a VPS, and registers into Coolify). #5 is delivered in the same
 PR as #3 (`ansible/` plus `grafana/app-dashboard.json`). #4 depends on #3 (it needs a real

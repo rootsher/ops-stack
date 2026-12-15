@@ -2,7 +2,7 @@
 
 ## What was done
 
-- PR otwarty: <https://github.com/rootsher/ops-stack/pull/11> (`Closes #9`). Zadania T001-T016 gotowe.
+- PR otwarty: PR #11 (`Closes #9`). Zadania T001-T016 gotowe.
 - `ansible/new-app.yml` z rolą `new_app`, wspólne CI `.github/workflows/app-ci.yml`, testy na atrapach.
 - `SETUP.md` (odtworzenie od zera) i `APP_CONTRACT.md` (wymagania wobec apki).
 - Repo `rootsher/app-template` (szablon) i `rootsher/app-demo` utworzone z niego. `demo-app.example.com` działa na

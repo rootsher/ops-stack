@@ -13,6 +13,7 @@ in `specs/<number>-*/`, decisions in [docs/adr/](docs/adr/).
   with committed templates. The backup audit takes the bucket prefix from a secret and shows buckets by hash in
   CI logs.
 - README and changelog in English, monthly costs in the README.
+- Directory notes are `NOTES.md`; editor and tool configuration directories are no longer tracked.
 
 ### Fixed
 
@@ -24,7 +25,7 @@ in `specs/<number>-*/`, decisions in [docs/adr/](docs/adr/).
 
 - App database backups to Backblaze B2: continuous WAL archiving with WAL-G 3.0.9 (point-in-time recovery for 14 days)
   and a weekly `pg_dump` kept 12 months, all encrypted with a GPG key whose private part lives only in KeePassXC
-  ([#4](https://github.com/rootsher/ops-stack/issues/4), [ADR-0012](docs/adr/0012-app-database-backups-with-wal-g-on-b2.md),
+  (#4, [ADR-0012](docs/adr/0012-app-database-backups-with-wal-g-on-b2.md),
   [ADR-0013](docs/adr/0013-one-gpg-key-pair-private-key-offline.md)).
 - `app-backup` on every VPS: `status`, `list`, `restore '<time>'|latest`, `restore-dump`, `promote`, `discard`; an
   hourly timer.
@@ -69,11 +70,11 @@ in `specs/<number>-*/`, decisions in [docs/adr/](docs/adr/).
 ### Added
 
 - Daily encrypted backup of the Coolify database (restic -> B2) and a one-command restore on a new PC
-  ([#12](https://github.com/rootsher/ops-stack/pull/12), [ADR-0010](docs/adr/0010-restic-backup-of-the-coolify-database.md)).
+  (#12, [ADR-0010](docs/adr/0010-restic-backup-of-the-coolify-database.md)).
 - `app-template`, the shared `app-ci.yml` and `new-app.yml`: repository, DNS, Coolify, webhook and first deploy in one
-  command ([#11](https://github.com/rootsher/ops-stack/pull/11), [ADR-0009](docs/adr/0009-shared-app-template-and-ci.md)).
+  command (#11, [ADR-0009](docs/adr/0009-shared-app-template-and-ci.md)).
 - Shared VPS baseline in Ansible: Docker logging to journald, Grafana Alloy, the server entry in Coolify; logs and
-  metrics in Grafana Cloud, one dashboard with an app picker ([#10](https://github.com/rootsher/ops-stack/pull/10),
+  metrics in Grafana Cloud, one dashboard with an app picker (#10,
   [ADR-0007](docs/adr/0007-ansible-baseline-on-every-app-vps.md), [ADR-0008](docs/adr/0008-grafana-cloud-for-telemetry.md)).
 
 ### Fixed
@@ -86,15 +87,15 @@ in `specs/<number>-*/`, decisions in [docs/adr/](docs/adr/).
 ### Added
 
 - Coolify run locally with Docker Compose, ports on `127.0.0.1` only; a Cloudflare Tunnel lets through only the GitHub
-  webhook path ([#8](https://github.com/rootsher/ops-stack/pull/8),
+  webhook path (#8,
   [ADR-0005](docs/adr/0005-local-coolify-with-webhook-only-tunnel.md)).
 - Terraform: one Hetzner VPS per app, a default-deny firewall, SSH only from the operator's addresses, HTTP(S) only
-  from Cloudflare ([#6](https://github.com/rootsher/ops-stack/pull/6), [ADR-0003](docs/adr/0003-one-hetzner-vps-per-app.md),
+  from Cloudflare (#6, [ADR-0003](docs/adr/0003-one-hetzner-vps-per-app.md),
   [ADR-0006](docs/adr/0006-layered-network-security.md)).
 
 ### Fixed
 
-- Server type `cx22` -> `cx23`, as Hetzner's API names it ([#7](https://github.com/rootsher/ops-stack/pull/7)).
+- Server type `cx22` -> `cx23`, as Hetzner's API names it (#7).
 - The firewall is attached when the server is created (`firewall_ids`), with no window in which the VPS is open.
 
 ## 2026-06-15
