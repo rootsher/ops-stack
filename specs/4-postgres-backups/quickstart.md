@@ -45,7 +45,7 @@ Oczekiwane: `status=ok`; druga próba niczego nie zmienia, czas startu bazy ten 
 
 **Wynik 2026-12-13**: starą bazę i `DATABASE_URL` usunięto w panelu. Pierwsze `new-app.yml` założyło bazę, ale
 aplikacja została na starym adresie: playbook nie wdrażał jej ponownie, gdy miała już udany deploy. Poprawione
-(`bfd4a2b`, nowy scenariusz w `ansible/tests/new-app.sh`), aplikacja wdrożona ponownie, `/api/ready` 200. WAL trafia do
+(`0107d98`, nowy scenariusz w `ansible/tests/new-app.sh`), aplikacja wdrożona ponownie, `/api/ready` 200. WAL trafia do
 B2 od pierwszego startu. Timer sam zrobił pierwszą kopię bazową i zrzut. Ręczne `base` i `dump` przeszły, `status=ok`, `list`
 pokazuje po dwie kopie i dwa zrzuty. Ponowne `baseline.yml` i `new-app.yml`: `changed=0`, czas startu bazy ten sam.
 
