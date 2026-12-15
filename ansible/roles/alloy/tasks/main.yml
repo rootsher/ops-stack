@@ -53,6 +53,16 @@
   no_log: true
   notify: Restart Alloy
 
+# The db_monitor role writes the real address once a database runs. Until then the exporter reports pg_up=0.
+- name: Alloy | database address, placeholder until a database runs
+  ansible.builtin.copy:
+    content: "postgresql://monitor@127.0.0.1:1/postgres?sslmode=disable"
+    dest: /etc/alloy/postgres-dsn
+    owner: root
+    group: alloy
+    mode: "0640"
+    force: false
+
 - name: Alloy | service arguments (HTTP on 127.0.0.1 only, no usage reporting)
   ansible.builtin.lineinfile:
     path: /etc/default/alloy

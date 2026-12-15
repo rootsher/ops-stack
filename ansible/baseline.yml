@@ -168,4 +168,5 @@
     - docker
     - alloy
     - backup
+    - db_monitor
     - coolify_server

@@ -14,7 +14,7 @@ domain = f"{app}-app.example.com"
 repo = f"example-owner/{name}"
 bad = []
 HOST = "/opt/app-backup/mount"
-CONF = ["listen_addresses = '*'", "archive_mode = on", "archive_timeout = 60", """archive_command = '/opt/app-backup/archive-wal "%p"'"""]
+CONF = ["listen_addresses = '*'", "archive_mode = on", "archive_timeout = 60", """archive_command = '/opt/app-backup/archive-wal "%p"'""", "shared_preload_libraries = 'pg_stat_statements'"]
 
 
 def ok(cond, msg):

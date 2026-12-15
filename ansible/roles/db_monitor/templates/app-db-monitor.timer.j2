@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the app database monitoring setup
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec={{ db_monitor_interval }}
+Persistent=true
+
+[Install]
+WantedBy=timers.target
