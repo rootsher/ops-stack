@@ -22,3 +22,6 @@ coolify_ssh_public_key = "ssh-ed25519 AAAA... coolify"
 
 # Public half of ~/.ssh/id_ed25519_vps (used by Ansible)
 operator_ssh_public_key = "ssh-ed25519 AAAA... operator"
+
+# Start of every B2 bucket name: <prefix>-app-<name>. B2 bucket names are global, so pick your own.
+b2_bucket_prefix = "example"

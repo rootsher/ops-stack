@@ -36,6 +36,7 @@ FAST=(-e new_app_db_retries=5 -e new_app_db_delay=1 -e new_app_deploy_retries=10
 
 # Work copy of ansible/ with dummy, vault-encrypted secrets (the operator's file is never read).
 W="$TMP/ansible"; mkdir -p "$W"
+cp "$HERE/ops-stack.test.yml" "$TMP/ops-stack.yml"
 (cd "$ADIR" && tar --exclude=./.venv --exclude=./.ansible --exclude=./secrets.yml --exclude=./tests -cf - .) | tar -xf - -C "$W"
 mksecrets() { # DIR, yaml text, plain|vault
   printf '%s\n' "$2" >"$1/secrets.yml"
@@ -158,9 +159,9 @@ sc_adopt() { # own DNS record with an old IP is updated; look-alike resources of
   seedmod '{records: [{id:"rec-old",type:"A",name:"alpha-app.example.com",content:"198.51.100.9",proxied:false,ttl:1,comment:"managed by ops-stack"},
       {id:"rec-x",type:"A",name:"xalpha-app.example.com",content:"203.0.113.5",proxied:true,comment:"mine"}],
     projects: [{uuid:"p-o",name:"app-alpha2"}], keys: [{uuid:"k-o",name:"app-alpha-deploy-old",public_key:"ssh-ed25519 AAAA x"}],
-    apps: [{uuid:"a-o1",name:"other",fqdn:"https://xalpha-app.example.com",git_repository:"git@github.com:rootsher/o.git",git_branch:"main",project_uuid:"p-o",server_uuid:"srv-beta"},
-      {uuid:"a-o2",name:"other2",fqdn:"https://alpha-app.example.com.example.com,http://www-alpha-app.example.com",git_repository:"git@github.com:rootsher/o2.git",git_branch:"main",project_uuid:"p-o",server_uuid:"srv-beta"},
-      {uuid:"a-o3",name:"app-alpha-extra",fqdn:null,git_repository:"git@github.com:rootsher/x.git",git_branch:"main",project_uuid:"p-o",server_uuid:"srv-alpha"}],
+    apps: [{uuid:"a-o1",name:"other",fqdn:"https://xalpha-app.example.com",git_repository:"git@github.com:example-owner/o.git",git_branch:"main",project_uuid:"p-o",server_uuid:"srv-beta"},
+      {uuid:"a-o2",name:"other2",fqdn:"https://alpha-app.example.com.example.com,http://www-alpha-app.example.com",git_repository:"git@github.com:example-owner/o2.git",git_branch:"main",project_uuid:"p-o",server_uuid:"srv-beta"},
+      {uuid:"a-o3",name:"app-alpha-extra",fqdn:null,git_repository:"git@github.com:example-owner/x.git",git_branch:"main",project_uuid:"p-o",server_uuid:"srv-alpha"}],
     dbs: [{uuid:"d-o",name:"app-alpha-db2",project_uuid:"p-o",server_uuid:"srv-alpha",status:"running:healthy",started_at:"x"}]}'
   ra adopt
   [[ $RC -eq 0 ]] && pass "adoption: succeeds next to look-alike resources of other apps" || fail "adoption: succeeds" "rc=$RC $(lastl "$OUTF")"
@@ -203,11 +204,11 @@ s_twoservers() { seedmod '{servers: (.servers + [.servers[0]])}'; }
 s_ipmismatch() { seed "{\"servers\":$(srvs alpha 192.0.2.99)}"; }
 s_unreachable() { seed "{\"servers\":$(srvs alpha 192.0.2.10 false true)}"; }
 s_unusable() { seed "{\"servers\":$(srvs alpha 192.0.2.10 true false)}"; }
-s_repo() { seedmod "{repos: (.repos + {\"rootsher/app-alpha\": $1})}"; }
-s_repo_plain() { s_repo '{"full_name":"rootsher/app-alpha","private":true,"default_branch":"main"}'; }
-s_repo_other() { s_repo '{"full_name":"rootsher/app-alpha","private":true,"default_branch":"main","template_repository":{"full_name":"someone/else"}}'; }
-s_repo_public() { s_repo '{"full_name":"rootsher/app-alpha","private":false,"default_branch":"main","template_repository":{"full_name":"rootsher/app-template"}}'; }
-s_app_otherdomain() { seed '{"projects":[{"uuid":"p-1","name":"app-alpha"}],"apps":[{"uuid":"a-1","name":"app-alpha","fqdn":"https://example.com","project_uuid":"p-1","server_uuid":"srv-alpha","git_repository":"git@github.com:rootsher/app-alpha.git","git_branch":"main"}]}'; }
+s_repo() { seedmod "{repos: (.repos + {\"example-owner/app-alpha\": $1})}"; }
+s_repo_plain() { s_repo '{"full_name":"example-owner/app-alpha","private":true,"default_branch":"main"}'; }
+s_repo_other() { s_repo '{"full_name":"example-owner/app-alpha","private":true,"default_branch":"main","template_repository":{"full_name":"someone/else"}}'; }
+s_repo_public() { s_repo '{"full_name":"example-owner/app-alpha","private":false,"default_branch":"main","template_repository":{"full_name":"example-owner/app-template"}}'; }
+s_app_otherdomain() { seed '{"projects":[{"uuid":"p-1","name":"app-alpha"}],"apps":[{"uuid":"a-1","name":"app-alpha","fqdn":"https://example.com","project_uuid":"p-1","server_uuid":"srv-alpha","git_repository":"git@github.com:example-owner/app-alpha.git","git_branch":"main"}]}'; }
 s_nottemplate() { ctl '{"gh_template":false}'; }
 s_tplinvisible() { ctl '{"gh_template_visible":false}'; }
 s_dns() { seedmod "{records: [$1]}"; }
@@ -217,12 +218,12 @@ s_dns_cname() { s_dns '{"id":"r1","type":"CNAME","name":"alpha-app.example.com",
 s_dns_cname2() { s_dns '{"id":"r1","type":"CNAME","name":"alpha-app.example.com","content":"example.com","proxied":true}'; }
 s_dns_two() { s_dns '{"id":"r1","type":"A","name":"alpha-app.example.com","content":"192.0.2.10","proxied":true,"comment":"managed by ops-stack"},{"id":"r2","type":"A","name":"alpha-app.example.com","content":"198.51.100.9","proxied":true}'; }
 s_nozone() { ctl '{"zone":false}'; }
-s_domain_used() { seedmod "{apps: [{uuid:\"a-o\",name:\"other\",fqdn:\"$1\",git_repository:\"git@github.com:rootsher/o.git\",git_branch:\"main\",project_uuid:\"p-o\",server_uuid:\"srv-beta\"}]}"; }
+s_domain_used() { seedmod "{apps: [{uuid:\"a-o\",name:\"other\",fqdn:\"$1\",git_repository:\"git@github.com:example-owner/o.git\",git_branch:\"main\",project_uuid:\"p-o\",server_uuid:\"srv-beta\"}]}"; }
 s_domain_used1() { s_domain_used 'https://alpha-app.example.com'; }
 s_domain_used2() { s_domain_used 'https://other.example.com,http://alpha-app.example.com'; }
 s_dup_projects() { seed '{"projects":[{"uuid":"p-1","name":"app-alpha"},{"uuid":"p-2","name":"app-alpha"}]}'; }
 s_dup_keys() { seed '{"keys":[{"uuid":"k-1","name":"app-alpha-deploy","public_key":"ssh-ed25519 AAAA a"},{"uuid":"k-2","name":"app-alpha-deploy","public_key":"ssh-ed25519 AAAB a"}]}'; }
-s_dup_apps() { seed '{"projects":[{"uuid":"p-1","name":"app-alpha"}],"apps":[{"uuid":"a-1","name":"app-alpha","project_uuid":"p-1","server_uuid":"srv-alpha","git_repository":"git@github.com:rootsher/app-alpha.git","git_branch":"main"},{"uuid":"a-2","name":"app-alpha","project_uuid":"p-1","server_uuid":"srv-alpha","git_repository":"git@github.com:rootsher/app-alpha.git","git_branch":"main"}]}'; }
+s_dup_apps() { seed '{"projects":[{"uuid":"p-1","name":"app-alpha"}],"apps":[{"uuid":"a-1","name":"app-alpha","project_uuid":"p-1","server_uuid":"srv-alpha","git_repository":"git@github.com:example-owner/app-alpha.git","git_branch":"main"},{"uuid":"a-2","name":"app-alpha","project_uuid":"p-1","server_uuid":"srv-alpha","git_repository":"git@github.com:example-owner/app-alpha.git","git_branch":"main"}]}'; }
 s_dup_dbs() { seed '{"projects":[{"uuid":"p-1","name":"app-alpha"}],"dbs":[{"uuid":"d-1","name":"app-alpha-db","project_uuid":"p-1","server_uuid":"srv-alpha"},{"uuid":"d-2","name":"app-alpha-db","project_uuid":"p-1","server_uuid":"srv-alpha"}]}'; }
 s_app_wrongrepo() { seed '{"projects":[{"uuid":"p-1","name":"app-alpha"}],"apps":[{"uuid":"a-1","name":"app-alpha","project_uuid":"p-1","server_uuid":"srv-alpha","git_repository":"git@github.com:someone/else.git","git_branch":"main"}]}'; }
 s_db_elsewhere() { seed '{"projects":[{"uuid":"p-1","name":"app-alpha"},{"uuid":"p-2","name":"other"}],"dbs":[{"uuid":"d-1","name":"app-alpha-db","project_uuid":"p-2","server_uuid":"srv-beta"}]}'; }
@@ -268,7 +269,7 @@ sc_recreated() { # the operator deletes resources in the panel, then runs the co
   dump
   [[ $RC -ne 0 && "$(J '.dbs[0].postgres_password')" == "$pw" && "$(J '.dbenvs[.dbs[0].uuid][0].value')" == "$apw" ]] && grep -q 'DATABASE_URL is missing' "$OUTF" \
     && pass "application deleted, database running: refuses, passwords unchanged" || fail "application deleted, database running" "rc=$RC $(lastl "$OUTF")"
-  [[ $(J '.hooks["rootsher/app-alpha"][0].active') == false ]] && pass "application deleted: the old hook is inactive until its secret is renewed" || fail "application deleted: old hook still active"
+  [[ $(J '.hooks["example-owner/app-alpha"][0].active') == false ]] && pass "application deleted: the old hook is inactive until its secret is renewed" || fail "application deleted: old hook still active"
   # the operator restores DATABASE_URL by hand, as the message says
   seedmod "{envs: {(.apps[0].uuid): [{uuid:\"e1\",key:\"DATABASE_URL\",value:(\"postgres://app:$apw@\" + .dbs[0].uuid + \":5432/app\"),is_runtime:true,is_buildtime:false}]}, dbs: [.dbs[0] | .started_at=\"x\"]}"
   ra fixed
@@ -284,7 +285,7 @@ sc_repair() { # webhook and repository deploy key damaged on GitHub
   ra full
   [[ $RC -eq 0 ]] || { fail "repair: first run" "$(lastl "$OUTF")"; return; }
   dump
-  local repo=rootsher/app-alpha
+  local repo=example-owner/app-alpha
   seedmod "{hooks: {\"$repo\": [(.hooks[\"$repo\"][0] | .active=false | .events=[\"push\",\"issues\"]),
       {id:555,name:\"web\",active:true,events:[\"push\"],config:{url:\"https://ci.example.com/hook\",content_type:\"json\"}}]},
     gh_keys: {\"$repo\": []}}"
@@ -345,12 +346,12 @@ sc_fake() { # the fake behaves like Coolify 4.7.10 where the database setup depe
 }
 
 sc_renamed() { # GitHub answers GET for the old name with the renamed repo: the name is free
-  seedmod '{repos: (.repos + {"rootsher/app-gamma": {"full_name":"rootsher/app-gamma","private":true,"default_branch":"main","template_repository":{"full_name":"rootsher/app-template"}}}),
-    redirects: {"rootsher/app-alpha": "rootsher/app-gamma"}}'
+  seedmod '{repos: (.repos + {"example-owner/app-gamma": {"full_name":"example-owner/app-gamma","private":true,"default_branch":"main","template_repository":{"full_name":"example-owner/app-template"}}}),
+    redirects: {"example-owner/app-alpha": "example-owner/app-gamma"}}'
   ra r
   dump
   [[ $RC -eq 0 && $(J '[.log[]|select(.write and (.path|contains("gamma")))]|length') -eq 0 \
-    && $(J '[.log[]|select(.write and .path=="repos/rootsher/app-template/generate")]|length') -eq 1 ]] \
+    && $(J '[.log[]|select(.write and .path=="repos/example-owner/app-template/generate")]|length') -eq 1 ]] \
     && pass "renamed old repo: the old name counts as missing, repo generated, the renamed repo untouched" \
     || fail "renamed old repo" "rc=$RC $(lastl "$OUTF")"
   vpass "renamed old repo: the new app is complete"

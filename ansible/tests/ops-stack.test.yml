@@ -1,0 +1,7 @@
+# ops-stack.yml of the offline tests: example values only.
+domain: example.com
+github_owner: example-owner
+grafana_cloud_loki_url: "https://logs.example.invalid/loki/api/v1/push"
+grafana_cloud_loki_user: "123456"
+grafana_cloud_prometheus_url: "https://prometheus.example.invalid/api/prom/push"
+grafana_cloud_prometheus_user: "123456"

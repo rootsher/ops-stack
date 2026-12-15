@@ -17,7 +17,8 @@ Przy każdej zmianie w `modules/app-vps/main.tf` sprawdź `terraform graph`, że
 
 ## Co jest, a czego nie ma
 
-- Stan leży w B2 (`backend.tf`, bucket `example-terraform-state`). Klucz: `~/.config/ops-stack/b2-credentials`.
+- Stan leży w B2 (`backend.tf`; nazwa bucketu w `backend.hcl`, poza Gitem: `terraform init -backend-config=backend.hcl`).
+  Klucz: `~/.config/ops-stack/b2-credentials`.
   W stanie są jawne klucze B2 apek, więc nie kopiować go w inne miejsca.
 - **Brak blokady stanu.** `use_lockfile` nie działa: B2 odpowiada 501 na zapis warunkowy (sprawdzone 2026-10-08).
   Nie uruchamiać dwóch `apply` naraz.
@@ -46,7 +47,7 @@ Przy każdej zmianie w `modules/app-vps/main.tf` sprawdź `terraform graph`, że
 
 ## Buckety na backupy
 
-- `modules/app-backup/`: bucket `example-app-<nazwa>`, retencja i klucz dla VPS-a. Retencję egzekwuje B2, nie VPS.
+- `modules/app-backup/`: bucket `<b2_bucket_prefix>-app-<nazwa>`, retencja i klucz dla VPS-a. Retencję egzekwuje B2, nie VPS.
 - Klucz z VPS-a nigdy nie dostaje `deleteFiles`. Bez `listBuckets` interfejs S3 w B2 odpowiada 403.
 - Bucket ma `prevent_destroy`: usunięcie apki z `terraform.tfvars` zatrzymuje się na `plan`. Kopie zostają, gdy bucket
   najpierw wypadnie ze stanu: `terraform state rm 'module.backup["<nazwa>"].b2_bucket.this'`, potem `apply`.

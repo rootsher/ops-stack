@@ -11,7 +11,7 @@ locals {
 
 # B2 itself deletes old backups, so retention needs neither the VPS nor ops-stack.
 resource "b2_bucket" "this" {
-  bucket_name = "example-app-${var.app_name}"
+  bucket_name = "${var.bucket_prefix}-app-${var.app_name}"
   bucket_type = "allPrivate"
 
   dynamic "lifecycle_rules" {

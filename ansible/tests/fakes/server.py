@@ -37,7 +37,7 @@ def fresh():
                 "gh_template_visible": True, "deploy_result": "finished", "db_healthy": True, "ready": 200, "zone": True},
         "writes": 0, "log": [], "argv": [], "ready_hits": 0,
         "servers": [srv("alpha", "192.0.2.10"), srv("beta", "192.0.2.11")],
-        "records": [], "repos": {"rootsher/app-template": {"full_name": "rootsher/app-template", "is_template": True,
+        "records": [], "repos": {"example-owner/app-template": {"full_name": "example-owner/app-template", "is_template": True,
                                                              "private": False, "default_branch": "main"}},
         "redirects": {}, "gh_keys": {}, "hooks": {},
         "projects": [], "keys": [], "apps": [], "dbs": [], "envs": {}, "deps": [],
@@ -491,21 +491,21 @@ def gh_api(path, method, body):
     if parts[0] != "repos" or len(parts) < 3:
         raise GhFail(404)
     o, n, rest = parts[1], parts[2], parts[3:]
-    if (o, n) == ("rootsher", "app-template") and rest == ["generate"]:
+    if (o, n) == ("example-owner", "app-template") and rest == ["generate"]:
         if method != "POST":
             raise GhFail(404)
         need_gh(body, ["owner", "name", "description", "include_all_branches", "private"], ["name"])
-        if body.get("owner", "rootsher") != "rootsher":
+        if body.get("owner", "example-owner") != "example-owner":
             raise GhFail(404)
         if not st["ctl"]["gh_template"]:
             raise GhFail(422, "not a template")
-        if repo_of("rootsher", body["name"], False)[0]:
+        if repo_of("example-owner", body["name"], False)[0]:
             raise GhFail(422, "name already exists on this account")
-        full = "rootsher/" + body["name"]
+        full = "example-owner/" + body["name"]
         st["repos"][full] = {"full_name": full, "private": bool(body.get("private", False)), "default_branch": "main",
-                             "template_repository": {"full_name": "rootsher/app-template"}}
+                             "template_repository": {"full_name": "example-owner/app-template"}}
         return st["repos"][full]
-    if (o, n) == ("rootsher", "app-template") and not st["ctl"]["gh_template_visible"]:
+    if (o, n) == ("example-owner", "app-template") and not st["ctl"]["gh_template_visible"]:
         raise GhFail(404)
     full, r = repo_of(o, n, False)
     if not r:
@@ -517,7 +517,7 @@ def gh_api(path, method, body):
         if method != "GET":
             raise GhFail(404)
         r = dict(r, temp_clone_token="dummyclonetoken")  # GitHub returns one for private repositories
-        return pub(r, ("is_template",)) if full != "rootsher/app-template" else dict(r, is_template=st["ctl"]["gh_template"])
+        return pub(r, ("is_template",)) if full != "example-owner/app-template" else dict(r, is_template=st["ctl"]["gh_template"])
     keys = st["gh_keys"].setdefault(full, [])
     hooks = st["hooks"].setdefault(full, [])
     if rest == ["keys"]:

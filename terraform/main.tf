@@ -32,7 +32,8 @@ module "backup" {
   source   = "./modules/app-backup"
   for_each = var.apps
 
-  app_name = each.key
+  app_name      = each.key
+  bucket_prefix = var.b2_bucket_prefix
 }
 
 # The backup audit (.github/workflows/backup-audit.yml) runs on GitHub, away from every VPS and from this PC. It only

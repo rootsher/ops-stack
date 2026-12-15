@@ -38,6 +38,9 @@ fully offline - you just can't ship a new version until it's back.
 - `ansible/new-app.yml`: adds an app (repo from `rootsher/app-template`, DNS, Coolify, webhook, first deploy).
 - `ansible/roles/backup/`: per-app database backups, run on each VPS. See `ansible/NOTES.md`; design in `specs/4-postgres-backups/`.
 - `terraform/`: state lives in B2, not on disk. See `terraform/NOTES.md`.
+- `ops-stack.yml` (outside Git; template `ops-stack.example.yml`), `terraform/terraform.tfvars` and
+  `terraform/backend.hcl` hold everything specific to this installation: domain, GitHub owner, Grafana Cloud
+  endpoints, bucket names. Never write those values into tracked files: the repository is meant to be publishable.
 
 ## Technology choices
 

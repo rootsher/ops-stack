@@ -1,0 +1,15 @@
+# Settings of this installation. Copy to ops-stack.yml (outside Git, see .gitignore) and fill in.
+# Read by Ansible (vars_files in baseline.yml and new-app.yml). Terraform gets its part from terraform.tfvars and
+# terraform/backend.hcl, the backup audit from GitHub secrets (SETUP.md).
+
+# Cloudflare zone. Apps answer at <name>-app.<domain>, GitHub webhooks reach Coolify at hooks.<domain>.
+domain: example.com
+
+# Owner of app-template and of every app-<name> repository.
+github_owner: your-github-user
+
+# Grafana Cloud > your stack > Details: Loki and Prometheus push URLs and their numeric user ids.
+grafana_cloud_loki_url: https://logs-prod-000-prod-region-0.grafana.net/loki/api/v1/push
+grafana_cloud_loki_user: "000000"
+grafana_cloud_prometheus_url: https://prometheus-prod-00-prod-region-0.grafana.net/api/prom/push
+grafana_cloud_prometheus_user: "000000"
