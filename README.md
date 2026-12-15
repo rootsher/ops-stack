@@ -1,14 +1,14 @@
 # ops-stack
 
 A control plane for a small ecosystem of web apps: server provisioning, deploys, telemetry and database backups.
-It runs locally, on the operator's machine. Every app gets its own repository and its own VPS, and production
+Every app gets its own repository and its own VPS, and production
 **does not depend** on `ops-stack` being switched on.
 
 | | |
 |---|---|
 | Servers | Hetzner Cloud, one VPS per app (Terraform) |
 | Server setup | Ansible: Docker, Grafana Alloy, database backups |
-| Deploys | Coolify, self-hosted locally, plus a Cloudflare Tunnel that lets only GitHub webhooks in |
+| Deploys | Coolify (self-hosted), plus a Cloudflare Tunnel that lets only GitHub webhooks in |
 | CI | GitHub Actions, one shared workflow for every `app-*` repository |
 | Telemetry | Grafana Cloud (Loki + Prometheus), one dashboard with an app picker |
 | Backups | Backblaze B2: 14 days of point-in-time recovery and weekly dumps kept 12 months (WAL-G), GPG-encrypted |
@@ -20,7 +20,7 @@ Three layers. Solid arrows run all the time; dashed ones only when the operator 
 
 ```mermaid
 flowchart TB
-  subgraph PC["1 - ops-stack, the operator's machine"]
+  subgraph OPS["1 - ops-stack, the control plane"]
     direction LR
     TF[Terraform]
     AN[Ansible]
@@ -56,7 +56,7 @@ flowchart TB
   BK --> B2
 ```
 
-**The rule:** turning the PC off stops neither an app, nor its logs and metrics, nor its backups. The only thing
+**The rule:** turning `ops-stack` off stops neither an app, nor its logs and metrics, nor its backups. The only thing
 that needs `ops-stack` is shipping a new version. Verified live: Coolify stopped for over an hour while an app kept
 archiving to B2 ([quickstart, step 8](specs/4-postgres-backups/quickstart.md)).
 
@@ -68,7 +68,7 @@ sequenceDiagram
   participant GH as GitHub
   participant CI as GitHub Actions
   participant CF as Cloudflare Tunnel
-  participant CO as Coolify (PC)
+  participant CO as Coolify (ops-stack)
   participant VPS as App VPS
   Dev->>GH: push
   GH->>CI: shared app-ci.yml (build, tests, image)
@@ -107,7 +107,7 @@ Installation-specific names are blurred. Click a picture for the full size.
 | <a href="docs/images/grafana-dashboard.png"><img src="docs/images/grafana-dashboard.png" alt="Grafana dashboard: host metrics and backup status entries"></a> | <a href="docs/images/grafana-logs.png"><img src="docs/images/grafana-logs.png" alt="Grafana dashboard: log volume by level and container logs"></a> | <a href="docs/images/coolify-project.png"><img src="docs/images/coolify-project.png" alt="Coolify: an app's project with its application and database"></a> | <a href="docs/images/coolify-deployments.png"><img src="docs/images/coolify-deployments.png" alt="Coolify: deployment history of an app"></a> |
 
 One Grafana dashboard serves every app (picked at the top): host metrics, hourly backup status entries, log volume
-and the logs. Coolify on the operator's machine holds one project per app (application and database) and its
+and the logs. Coolify holds one project per app (application and database) and its
 deployment history: webhook deploys from pushes, API deploys from `new-app.yml`.
 
 ## Monthly cost
@@ -121,7 +121,7 @@ Prices without VAT, December 2026; check the providers before relying on them.
 | Grafana Cloud | €0 | free tier: 10k active series, 50 GB logs, 14-day retention |
 | Cloudflare (DNS, proxy, WAF, Tunnel) | €0 | free plan |
 | GitHub (repositories, Actions) | €0 | private repositories: 2,000 Actions minutes free; the backup audit uses ~120 |
-| Coolify | €0 | self-hosted on the operator's machine |
+| Coolify | €0 | self-hosted, next to ops-stack |
 | **One app** | **~€6** | each further app adds the same; plus the cost of a domain |
 
 ## Getting started
@@ -135,7 +135,7 @@ Backblaze and Grafana Cloud. The full procedure from zero, including backups and
 cp ops-stack.example.yml ops-stack.yml                   # and fill it in
 cp terraform/backend.hcl.example terraform/backend.hcl   # name of the Terraform state bucket
 
-# 1. Coolify, locally (once)
+# 1. Coolify (once)
 coolify/init-env.sh && (cd coolify && sudo docker compose up -d)
 
 # 2. Server, B2 bucket and key for a new app: add it to terraform/terraform.tfvars, then
@@ -157,8 +157,8 @@ Day to day:
 |---|---|
 | ship a new version | `git push` to `main` in the app's repository |
 | backup state | `ssh root@<ip> app-backup status`, or the "Backup" panel in Grafana |
-| restore a database | [SETUP.md, "Odtworzenie bazy apki"](SETUP.md#odtworzenie-bazy-apki) |
-| new PC | [SETUP.md, "Nowy PC, gdy jest kopia"](SETUP.md#nowy-pc-gdy-jest-kopia) |
+| restore a database | [SETUP.md, "Restoring an app database"](SETUP.md#restoring-an-app-database) |
+| new ops-stack machine | [SETUP.md, "New machine, with a backup"](SETUP.md#new-machine-with-a-backup) |
 
 ## Repository layout
 
@@ -223,7 +223,7 @@ Alongside that:
 | Issue | Scope | State |
 |---|---|---|
 | #1 | Terraform: VPS and firewall on Hetzner | done |
-| #2 | Coolify locally + Cloudflare Tunnel | done |
+| #2 | Coolify + Cloudflare Tunnel | done |
 | #3 | Ansible: shared VPS baseline | done |
 | #5 | Grafana Cloud + Alloy, per-app breakdown | done |
 | #9 | App template, shared CI, `new-app.yml` | done |

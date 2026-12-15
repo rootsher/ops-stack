@@ -1,236 +1,259 @@
-# Odtworzenie od zera
+# Rebuilding from zero
 
-Pełna kolejność: od pustego PC do działającej apki. **Ręcznie** oznacza krok w panelu lub z `sudo`;
-reszta to komendy z repo. Szczegóły i sprawdzenie każdego etapu są w podanych plikach `quickstart.md`.
+The full order, from an empty machine to a running app. **By hand** marks a step in a web panel or one that needs
+`sudo`; everything else is a command from this repository. Details and checks for every stage are in the
+`quickstart.md` files linked below (in Polish).
 
-## Kopia zapasowa
+## Backup of ops-stack
 
-`backup/ops-backup` codziennie wysyła do Backblaze B2 (bucket `<prefiks>-ops-stack`) zaszyfrowany zrzut bazy Coolify.
-Nic więcej: kluczy w kopii nie ma. Bazy apek mają własne kopie na VPS-ach, zob. [Odtworzenie bazy apki](#odtworzenie-bazy-apki).
-Stan Terraform (`terraform/`) leży w B2 i nie wymaga osobnej kopii, zob. krok 9 niżej.
+`backup/ops-backup` sends an encrypted dump of the Coolify database to Backblaze B2 (bucket `<prefix>-ops-stack`)
+every day. Nothing else: no keys are in that backup. App databases have their own backups on their VPSes, see
+[Restoring an app database](#restoring-an-app-database). The Terraform state (`terraform/`) lives in B2 and needs no
+separate backup, see step 9 below.
 
-**W KeePassXC trzymać:**
+**Keep in KeePassXC:**
 
-| Co | Skąd | Bez tego |
+| What | From | Without it |
 |---|---|---|
-| hasło kopii | pokazuje `setup`, raz | kopii nie da się otworzyć |
-| `APP_KEY` Coolify (razem z `base64:`) | `sudo grep ^APP_KEY= coolify/.env` | sekretów z odtworzonej bazy nie da się odczytać |
-| klucz SSH do VPS-ów | załącznik `~/.ssh/id_ed25519_vps` | Ansible nie zaloguje się na istniejące VPS-y |
-| klucz GPG prywatny `app-backup-private.asc` | załącznik, krok 10 niżej | żadnej kopii bazy apki nie da się otworzyć |
-| login do Backblaze z kodami 2FA | konto B2 | brak dostępu do kopii |
+| backup password | shown once by `setup` | the backup cannot be opened |
+| Coolify `APP_KEY` (including `base64:`) | `sudo grep ^APP_KEY= coolify/.env` | secrets in the restored database cannot be read |
+| SSH key to the VPSes | attachment `~/.ssh/id_ed25519_vps` | Ansible cannot log in to existing VPSes |
+| private GPG key `app-backup-private.asc` | attachment, step 10 below | no app database backup can be opened |
+| Backblaze login with 2FA codes | B2 account | no access to the backups |
 
-Jeden klucz GPG jest dla wszystkich apek. Nic nie trzeba trzymać osobno dla każdej z nich.
+One GPG key serves all apps. Nothing has to be kept per app.
 
-Plik `.kdbx` musi mieć kopię poza tym komputerem. Resztę tworzy się po awarii na nowo, w panelach: klucz B2, tokeny
-Hetznera, Cloudflare, Grafany i Coolify, hasło Vaulta oraz tunel.
+The `.kdbx` file needs a copy off this machine. Everything else is created again in the web panels after a failure:
+the B2 key, the Hetzner, Cloudflare, Grafana and Coolify tokens, the Vault password and the tunnel.
 
-| Polecenie | Co robi |
+| Command | What it does |
 |---|---|
-| `sudo backup/ops-backup setup` | łączy z B2 (pyta tylko za pierwszym razem), instaluje codzienny timer, robi kopię i próbne odtworzenie |
-| `sudo backup/ops-backup restore` | nowy PC: odtwarza bazę z `APP_KEY` i uruchamia Coolify |
-| `sudo ops-backup run` | kopia teraz, np. po dodaniu apki |
-| `sudo ops-backup drill` | odtwarza ostatnią kopię do bazy tymczasowej i sprawdza, czy pasuje do niej `APP_KEY` wklejony z KeePassXC |
-| `sudo ops-backup list` | lista kopii (14 dziennych, 12 miesięcznych) |
+| `sudo backup/ops-backup setup` | connects to B2 (asks only the first time), installs the daily timer, takes a backup and a test restore |
+| `sudo backup/ops-backup restore` | new machine: restores the database with `APP_KEY` and starts Coolify |
+| `sudo ops-backup run` | a backup now, e.g. after adding an app |
+| `sudo ops-backup drill` | restores the latest backup into a temporary database and checks that the `APP_KEY` pasted from KeePassXC fits it |
+| `sudo ops-backup list` | list of backups (14 daily, 12 monthly) |
 
-Przed `setup`, **ręcznie** w Backblaze: prywatny bucket tylko na tę kopię i klucz `Read and Write` ograniczony do tego
-bucketa. Ten klucz nie może trafić na żaden VPS.
+Before `setup`, **by hand** in Backblaze: a private bucket for this backup only, and a `Read and Write` key limited to
+that bucket. That key must never reach a VPS.
 
-Dzień, w którym PC był wyłączony, nadrabia się po starcie. Gdy przez 3 dni nie uda się żadna kopia, idzie alert do
-Grafany (`secmon`). Po zmianie skryptu w repo uruchomić `setup` ponownie: timer używa kopii w `/usr/local/sbin`.
+A day when the machine was off is caught up after it starts. When no backup succeeds for 3 days, an alert goes to
+Grafana. After changing the script in the repository, run `setup` again: the timer uses the copy in `/usr/local/sbin`.
 
-Cofnięcie: `sudo systemctl disable --now ops-backup.timer`, usunąć `/etc/ops-backup`, `/var/lib/ops-backup`,
-`/usr/local/sbin/ops-backup` i `/etc/systemd/system/ops-backup.*`.
+Undo: `sudo systemctl disable --now ops-backup.timer`, then remove `/etc/ops-backup`, `/var/lib/ops-backup`,
+`/usr/local/sbin/ops-backup` and `/etc/systemd/system/ops-backup.*`.
 
-## Nowy PC, gdy jest kopia
+## New machine, with a backup
 
-1. Zainstalować Dockera ([#2, krok 0](specs/2-coolify-cloudflare-tunnel/quickstart.md)), `terraform`, `uv`, `gh`, `jq`;
-   `gh auth login`; sklonować repo.
-2. Utworzyć w Backblaze nowy klucz do bucketa `<prefiks>-ops-stack`. Potem `sudo backup/ops-backup restore` i wkleić klucz,
-   hasło kopii oraz `APP_KEY`.
-3. Reguła firewalla dla kontenerów ([#2, krok 2.5](specs/2-coolify-cloudflare-tunnel/quickstart.md)).
-4. Klucz SSH z KeePassXC zapisać jako `~/.ssh/id_ed25519_vps` (prawa `0600`).
-5. Z kolejności niżej zrobić kroki 3 (tunel), 4 i 5 (tylko nowe tokeny), 6 (nowe hasło Vaulta i `secrets.yml`), 8 (nowy
-   token Hetznera) oraz 9 (tylko klucze B2 i `terraform init`; bucket stanu już istnieje). Potem
-   `terraform -chdir=terraform plan` powinien pokazać brak zmian. Istniejące serwery nie wymagają importu.
-6. `baseline.yml` dla wszystkich apek, żeby VPS-y dostały nowy token Grafany.
-7. Bazy apek: [Odtworzenie bazy apki](#odtworzenie-bazy-apki), tylko gdy apka ma dane.
+1. Install Docker ([#2, step 0](specs/2-coolify-cloudflare-tunnel/quickstart.md)), `terraform`, `uv`, `gh`, `jq`;
+   `gh auth login`; clone the repository.
+2. Create a new Backblaze key for the bucket `<prefix>-ops-stack`. Then `sudo backup/ops-backup restore` and paste the
+   key, the backup password and `APP_KEY`.
+3. Firewall rule for containers ([#2, step 2.5](specs/2-coolify-cloudflare-tunnel/quickstart.md)).
+4. Save the SSH key from KeePassXC as `~/.ssh/id_ed25519_vps` (mode `0600`).
+5. From the order below, do steps 1 (`ops-stack.yml` only), 3 (tunnel), 4 and 5 (new tokens only), 6 (new Vault
+   password and `secrets.yml`), 8 (new Hetzner token) and 9 (B2 keys, `backend.hcl` and `terraform init` only; the
+   state bucket already exists). Then `terraform -chdir=terraform plan` should show no changes. Existing servers need
+   no import.
+6. `baseline.yml` for all apps, so the VPSes get the new Grafana token.
+7. App databases: [Restoring an app database](#restoring-an-app-database), only for apps with data.
 
-Reszta tego pliku dotyczy zakładania wszystkiego od zera, bez kopii.
+The rest of this file is about setting everything up from zero, without a backup.
 
-**Uwaga:** bez odtworzonej bazy Coolify nie uruchamiać `new-app.yml` dla istniejącej apki z danymi.
-Utworzy nową, pustą bazę; stara zostanie na VPS, ale apka nie będzie z niej korzystać. Pusta baza to nie odtworzenie:
-zob. [Odtworzenie bazy apki](#odtworzenie-bazy-apki).
+**Note:** without the restored Coolify database, do not run `new-app.yml` for an existing app with data. It would
+create a new, empty database; the old one stays on the VPS, but the app would not use it. An empty database is not a
+restore: see [Restoring an app database](#restoring-an-app-database).
 
-## Kolejność
+## Setup order
 
-1. **Narzędzia**: `terraform`, `uv`, `gh`, `jq`, Docker przez `sudo`
-   ([#2, krok 0](specs/2-coolify-cloudflare-tunnel/quickstart.md)). **Ręcznie:** `gh auth login`.
-   **Ustawienia tej instalacji** (poza Gitem, bez sekretów): `cp ops-stack.example.yml ops-stack.yml` i wpisać domenę,
-   właściciela repozytoriów na GitHubie oraz adresy Grafana Cloud (krok 5). Kopię trzymać obok `.kdbx`.
-2. **Coolify** ([#2, krok 2](specs/2-coolify-cloudflare-tunnel/quickstart.md)): `coolify/init-env.sh`,
-   start przez `sudo docker compose up -d`.
-   **Ręcznie w panelu** `http://coolify.localhost:8000`:
-   - konto administratora i 2FA w ciągu 10 minut od startu,
-   - reguła firewalla blokująca kontenerom SSH tej maszyny (`sudo`, w tym samym kroku),
-   - klucz ED25519 `coolify-app-servers` (Keys & Tokens -> Private Keys),
-   - włączenie API i token z prawami `read`, `write`, `deploy`.
-3. **Tunel webhooków** ([#2, krok 4](specs/2-coolify-cloudflare-tunnel/quickstart.md)).
-   **Ręcznie:** `cloudflared tunnel login`, utworzenie tunelu i trasy `hooks.example.com`. Potem usunąć
-   `~/.cloudflared/cert.pem` **oraz** token `Cloudflare Tunnel API Token...` w Cloudflare -> My Profile ->
-   API Tokens. Logowanie tworzy go samo, ma szerokie prawa, a działający tunel go nie używa.
-4. **Cloudflare, ręcznie:** SSL/TLS strefy `example.com` ustawić na "Full (strict)" i utworzyć token DNS
-   (tabela niżej).
-5. **Grafana Cloud, ręcznie:** token w `ansible/secrets.yml`, adresy i numery użytkowników w `ops-stack.yml`
-   ([#3, krok 2](specs/3-ansible-agent-baseline/quickstart.md)), import `grafana/app-dashboard.json`.
-6. **Sekrety Ansible** ([#3, krok 2](specs/3-ansible-agent-baseline/quickstart.md)): klucz
-   `~/.ssh/id_ed25519_vps`, hasło Vaulta i `ansible/secrets.yml`. Nazwy pól: `ansible/secrets.example.yml`.
-7. **GitHub, raz:** repo `app-template` oznaczone jako template i dostęp do wspólnego CI:
+1. **Tools**: `terraform`, `uv`, `gh`, `jq`, Docker through `sudo`
+   ([#2, step 0](specs/2-coolify-cloudflare-tunnel/quickstart.md)). **By hand:** `gh auth login`.
+   **Settings of this installation** (outside Git, no secrets): `cp ops-stack.example.yml ops-stack.yml` and fill in
+   the domain, the GitHub owner of the repositories and the Grafana Cloud endpoints (step 5). Keep a copy next to the
+   `.kdbx`.
+2. **Coolify** ([#2, step 2](specs/2-coolify-cloudflare-tunnel/quickstart.md)): `coolify/init-env.sh`, then start it
+   with `sudo docker compose up -d`.
+   **By hand in the panel** `http://coolify.localhost:8000`:
+   - the admin account and 2FA within 10 minutes of the start,
+   - a firewall rule that keeps containers away from this machine's SSH (`sudo`, in the same step),
+   - the ED25519 key `coolify-app-servers` (Keys & Tokens -> Private Keys),
+   - the API turned on and a token with `read`, `write`, `deploy`.
+3. **Webhook tunnel** ([#2, step 4](specs/2-coolify-cloudflare-tunnel/quickstart.md)).
+   **By hand:** `cloudflared tunnel login`, create the tunnel and the route `hooks.<domain>`. Then delete
+   `~/.cloudflared/cert.pem` **and** the token `Cloudflare Tunnel API Token...` in Cloudflare -> My Profile ->
+   API Tokens. The login creates it on its own, it has broad rights, and the running tunnel does not use it.
+4. **Cloudflare, by hand:** set SSL/TLS of the zone to "Full (strict)" and create the DNS token (table below).
+5. **Grafana Cloud, by hand:** the token in `ansible/secrets.yml`, the endpoints and user ids in `ops-stack.yml`
+   ([#3, step 2](specs/3-ansible-agent-baseline/quickstart.md)), import `grafana/app-dashboard.json`.
+6. **Ansible secrets** ([#3, step 2](specs/3-ansible-agent-baseline/quickstart.md)): the key
+   `~/.ssh/id_ed25519_vps`, the Vault password and `ansible/secrets.yml`. Field names: `ansible/secrets.example.yml`.
+7. **GitHub, once:** mark the `app-template` repository as a template and allow access to the shared CI:
    ```bash
-   gh api -X PATCH repos/<właściciel>/app-template -F is_template=true
-   gh api -X PUT repos/<właściciel>/ops-stack/actions/permissions/access -f access_level=user
+   gh api -X PATCH repos/<owner>/app-template -F is_template=true
+   gh api -X PUT repos/<owner>/ops-stack/actions/permissions/access -f access_level=user
    ```
-   Od tej chwili workflow każdego własnego repo może czytać zatwierdzone pliki `ops-stack`. Sekretów nie
-   wolno więc tu zatwierdzać nawet w prywatnym repo.
-8. **Hetzner, ręcznie:** projekt i token API (Read & Write), wpisany jako `hcloud_token`.
-   `terraform/terraform.tfvars` według `terraform.tfvars.example`.
-9. **Backblaze B2, raz** ([#4, krok 1](specs/4-postgres-backups/quickstart.md)):
-   - **Ręcznie w panelu:** klucz `terraform-admin` (wszystkie buckety, `Read and Write`), wpisany jako `b2_key_id`
-     i `b2_key` w `terraform/terraform.tfvars`. Ten klucz nigdy nie trafia na VPS.
-   - Prefiks nazw bucketów (nazwy w B2 są globalne): `b2_bucket_prefix` w `terraform/terraform.tfvars`.
-   - Kluczem `terraform-admin`, przez `uvx b2`: prywatny bucket `<prefiks>-terraform-state` i klucz `terraform-state`
-     tylko do niego. Sekret trafia do `~/.config/ops-stack/b2-credentials` (0600), nie na ekran.
-   - Nazwa tego bucketu w `terraform/backend.hcl` (wzór: `backend.hcl.example`, poza Gitem), potem
+   From then on, workflows of every repository of the owner can read the committed files of `ops-stack`. So never
+   commit secrets here, not even while the repository is private.
+8. **Hetzner, by hand:** a project and an API token (Read & Write), set as `hcloud_token`.
+   `terraform/terraform.tfvars` following `terraform.tfvars.example`.
+9. **Backblaze B2, once** ([#4, step 1](specs/4-postgres-backups/quickstart.md)):
+   - **By hand in the panel:** the key `terraform-admin` (all buckets, `Read and Write`), set as `b2_key_id` and
+     `b2_key` in `terraform/terraform.tfvars`. This key never reaches a VPS.
+   - The bucket name prefix (B2 bucket names are global): `b2_bucket_prefix` in `terraform/terraform.tfvars`.
+   - With the `terraform-admin` key, through `uvx b2`: a private bucket `<prefix>-terraform-state` and a key
+     `terraform-state` for that bucket only. The secret goes straight into `~/.config/ops-stack/b2-credentials`
+     (0600), never to the screen.
+   - The name of that bucket in `terraform/backend.hcl` (template: `backend.hcl.example`, outside Git), then
      `terraform -chdir=terraform init -backend-config=backend.hcl`.
-   - Audyt kopii na GitHubie: sekrety repo `B2_AUDIT_KEY_ID` i `B2_AUDIT_KEY` z `terraform output -json backup_audit_key`
-     oraz `B2_BUCKET_PREFIX` (sam prefiks). Wartości przekazywać do `gh secret set` przez stdin, nie na ekran.
-10. **Para kluczy GPG do kopii apek, raz.** Generowana w RAM, bez hasła i bez daty wygaśnięcia. Nowa para przy istniejących
-    kopiach oznacza, że stare otworzy tylko stary klucz. Uruchomić z korzenia repo:
+   - Backup audit on GitHub: repository secrets `B2_AUDIT_KEY_ID` and `B2_AUDIT_KEY` from
+     `terraform output -json backup_audit_key`, and `B2_BUCKET_PREFIX` (the prefix alone). Pass the values to
+     `gh secret set` through stdin, never on the screen.
+10. **GPG key pair for app backups, once.** Generated in RAM, without a passphrase and without an expiry date. A new
+    pair while backups exist means only the old key opens the old backups. Run from the repository root:
     ```bash
     export GNUPGHOME=$(mktemp -d -p /dev/shm gnupg.XXXXXX)
     gpg --batch --passphrase '' --quick-gen-key 'ops-stack app backups' rsa4096 encr never
     gpg --armor --export > ansible/roles/backup/files/backup-public.asc
     (umask 077; gpg --batch --armor --export-secret-keys > /dev/shm/app-backup-private.asc)
     ```
-    - **Ręcznie:** załącznik `/dev/shm/app-backup-private.asc` do KeePassXC jako `app-backup-private.asc`.
-    - Potem usunąć kopie z RAM: `rm -rf "$GNUPGHOME" /dev/shm/app-backup-private.asc; unset GNUPGHOME`.
-    - Publiczny `ansible/roles/backup/files/backup-public.asc` commitować. Prywatny nigdy do repo.
-11. **Każda apka.** `apply` tworzy bucket `<prefiks>-app-<nazwa>` i klucz dla VPS-a. `baseline.yml` musi być przed `new-app.yml`:
-   ```bash
-   # dopisać apkę w terraform/terraform.tfvars
-   terraform -chdir=terraform apply
-   cd ansible && export ANSIBLE_VAULT_PASSWORD_FILE=~/.config/ops-stack/vault-pass
-   uv run ansible-playbook baseline.yml -l <nazwa>
-   uv run ansible-playbook new-app.yml -l <nazwa>
-   ```
+    - **By hand:** attach `/dev/shm/app-backup-private.asc` in KeePassXC as `app-backup-private.asc`.
+    - Then remove the copies from RAM: `rm -rf "$GNUPGHOME" /dev/shm/app-backup-private.asc; unset GNUPGHOME`.
+    - Commit the public `ansible/roles/backup/files/backup-public.asc`. Never the private one.
+11. **Every app.** `apply` creates the bucket `<prefix>-app-<name>` and a key for the VPS. `baseline.yml` must run
+    before `new-app.yml`:
+    ```bash
+    # add the app to terraform/terraform.tfvars
+    terraform -chdir=terraform apply
+    cd ansible && export ANSIBLE_VAULT_PASSWORD_FILE=~/.config/ops-stack/vault-pass
+    uv run ansible-playbook baseline.yml -l <name>
+    uv run ansible-playbook new-app.yml -l <name>
+    ```
 
-   Przerwany przebieg można po prostu powtórzyć. Gdy został zabity w trakcie, usunąć klucz z pamięci:
-   `rm -rf /dev/shm/new-app-*`.
+    An interrupted run can simply be repeated. If it was killed half-way, remove the key from memory:
+    `rm -rf /dev/shm/new-app-*`.
 
-## Usunięcie lub odtworzenie VPS
+## Removing or rebuilding a VPS
 
-Rekord DNS wskazujący na oddany adres IP pozwala jego następnemu właścicielowi serwować treść pod naszą
-domeną. Dlatego rekord idzie pierwszy:
+A DNS record that points at a released IP address lets the address's next owner serve content under our domain. So
+the record goes first:
 
-- **Usunięcie apki:** 1) rekord `<nazwa>-app` w Cloudflare, 2) webhook i klucz deploy w repo, 3) projekt
-  `app-<nazwa>`, klucz i serwer w Coolify, 4) `terraform state rm 'module.backup["<nazwa>"].b2_bucket.this'`
-  (bucket ma `prevent_destroy`, a kopie mają zostać), 5) wpis w `terraform.tfvars` i `terraform apply`. Kopie bazy
-  zostają w B2, bucket zarządza się odtąd ręcznie.
-- **Odtworzenie serwera** (`terraform apply -replace`): usunąć rekord przed `apply`, potem `baseline.yml` i
-  `new-app.yml`, które utworzy go z nowym adresem. Dane bazy wracają z B2, zob. [Odtworzenie bazy apki](#odtworzenie-bazy-apki).
+- **Removing an app:** 1) the `<name>-app` record in Cloudflare, 2) the webhook and the deploy key in the repository,
+  3) the `app-<name>` project, the key and the server in Coolify, 4)
+  `terraform state rm 'module.backup["<name>"].b2_bucket.this'` (the bucket has `prevent_destroy`, and the backups
+  should stay), 5) the entry in `terraform.tfvars` and `terraform apply`. The database backups stay in B2; from then
+  on the bucket is managed by hand.
+- **Rebuilding a server** (`terraform apply -replace`): remove the record before `apply`, then `baseline.yml` and
+  `new-app.yml`, which creates it with the new address. Database data comes back from B2, see
+  [Restoring an app database](#restoring-an-app-database).
 
-## Odtworzenie bazy apki
+## Restoring an app database
 
-Kopie: odtworzenie do dowolnej chwili z ostatnich 14 dni (PITR) i pełne zrzuty raz w tygodniu, przez 12 miesięcy (LTR).
-Kopiowana jest baza, nie pliki w kontenerze apki. Polecenia `app-backup` i ich zasady: [kontrakt](specs/4-postgres-backups/contracts/app-backup-cli.md).
+Backups: restore to any moment of the last 14 days (PITR) and full weekly dumps kept 12 months (LTR). The database is
+backed up, not files inside the app container. The `app-backup` commands and their rules:
+[contract](specs/4-postgres-backups/contracts/app-backup-cli.md) (in Polish).
 
-Każde odtworzenie wymaga klucza prywatnego z KeePassXC. Plik na PC istnieje tylko w `/dev/shm` i jest usuwany po użyciu:
+Every restore needs the private key from KeePassXC. On the operator's machine the file exists only in `/dev/shm` and
+is removed after use:
 
 ```bash
-# KeePassXC: załącznik app-backup-private.asc -> /dev/shm/app-backup-private.asc
+# KeePassXC: attachment app-backup-private.asc -> /dev/shm/app-backup-private.asc
 ssh -i ~/.ssh/id_ed25519_vps root@<ip> app-backup restore '2026-10-08 09:30:00' < /dev/shm/app-backup-private.asc
 rm -f /dev/shm/app-backup-private.asc
 ```
 
-- Czas w UTC, `RRRR-MM-DD GG:MM:SS`, albo z jawną strefą, np. `'2026-10-08 10:30:00+01'`.
-- `restore` używa kopii bazowej sprzed tej chwili. Sięga do ok. 14 dni wstecz. Starsze dane: zrzut (`restore-dump`).
-- `restore` i `restore-dump` tylko przygotowują bazę obok żywej. Żywa działa dalej, aż do `promote`.
-- Zawsze w tej kolejności: sprawdzić dane w odtworzonej bazie jako `app`, nie superuser
-  (`docker exec -it app-backup-restore psql -U app app`; funkcje i widoki w bazie należą do apki),
-  potem `app-backup promote` (podmiana) albo `app-backup discard` (wyrzucenie). `promote` nie potrzebuje klucza.
+- Time in UTC, `YYYY-MM-DD HH:MM:SS`, or with an explicit zone, e.g. `'2026-10-08 10:30:00+01'`.
+- `restore` uses the base backup taken before that moment. It reaches about 14 days back. Older data: a dump
+  (`restore-dump`).
+- `restore` and `restore-dump` only prepare a database next to the live one. The live one keeps running until
+  `promote`.
+- Always in this order: check the data in the restored database as `app`, not as a superuser
+  (`docker exec -it app-backup-restore psql -U app app`; functions and views in the database belong to the app),
+  then `app-backup promote` (swap) or `app-backup discard` (throw away). `promote` needs no key.
 
-### Pomyłka w danych
+### Wrong data
 
-1. Ustalić czas tuż przed błędem (UTC).
-2. `restore '<czas>'` z kluczem, jak wyżej.
-3. Sprawdzić dane. Jeśli są złe, `discard`.
-4. `promote`. Żywa baza zatrzymuje się na czas podmiany. Późniejsze zmiany zostają w wolumenie
-   `app-backup-before-<czas>`, nie są usuwane. `DATABASE_URL` pozostaje ważny.
-5. Wolumen usunąć ręcznie (`docker volume rm`), gdy nie jest potrzebny. Nic go nie usuwa automatycznie.
+1. Find the time just before the mistake (UTC).
+2. `restore '<time>'` with the key, as above.
+3. Check the data. If it is wrong, `discard`.
+4. `promote`. The live database stops for the swap. Later changes stay in the volume `app-backup-before-<time>`;
+   nothing deletes them. `DATABASE_URL` stays valid.
+5. Remove that volume by hand (`docker volume rm`) when it is no longer needed. Nothing removes it automatically.
 
-### Stary stan (zrzut tygodniowy)
+### An old state (weekly dump)
 
-1. `ssh ... root@<ip> app-backup list`: pod `cluster <id>` są kopie bazowe i zrzuty. Zrzut to wiersz `dump <nazwa>`.
-2. `restore-dump <nazwa> < klucz`, z nazwą bez prefiksu `dump `. Baza powstaje obok żywej.
-3. Sprawdzić, potem `promote` albo `discard`. Zrzut ma dane z chwili zrzutu, nie z dowolnej chwili.
+1. `ssh ... root@<ip> app-backup list`: under `cluster <id>` are the base backups and dumps. A dump is a line
+   `dump <name>`.
+2. `restore-dump <name> < key`, with the name without the `dump ` prefix. The database is created next to the live
+   one.
+3. Check, then `promote` or `discard`. A dump holds the data of the moment it was taken, not of any moment.
 
-### Utracony VPS
+### Lost VPS
 
-1. Stary rekord DNS usunąć, jak w [usunięciu lub odtworzeniu VPS](#usunięcie-lub-odtworzenie-vps).
-   Odtworzyć serwer: `terraform -chdir=terraform apply -replace='module.app["<nazwa>"].hcloud_server.this'`.
-   Jeśli serwer już nie istnieje, wystarczy `apply` bez `-replace`. Plan przed `apply` pokazać operatorowi.
-2. Gdy adres IP się powtórzył: `ssh-keygen -R <ip>`.
-3. `baseline.yml -l <nazwa>`. Zainstaluje backup z tym samym kluczem B2 (zapisanym w stanie Terraform).
-4. `new-app.yml -l <nazwa>`. Co zrobi, zależy od Coolify:
-   - Wpis bazy w Coolify istnieje: baza startuje z istniejącymi hasłami. `DATABASE_URL` zostaje ważny. Baza jest pusta.
-   - Wpisu bazy nie ma: powstaje nowa pusta baza z nowymi hasłami, a `DATABASE_URL` zapisywany jest od nowa.
-   - `new-app.yml` odmawia i nic nie zmienia, gdy: `DATABASE_URL` istnieje, a bazy w Coolify nie ma (usunąć `DATABASE_URL`
-     w panelu i uruchomić ponownie); baza była już uruchomiona bez podpięcia `/opt/app-backup` (baza sprzed backupów);
-     na VPS-ie brakuje backupu albo nie ma SSH (najpierw `baseline.yml`). Sprawdzenia są w `ansible/roles/new_app/tasks/preflight.yml`.
-5. Znaleźć identyfikator klastra sprzed awarii: `ssh ... root@<ip> app-backup list`. Nowa pusta baza ma własny, nowszy identyfikator.
-6. `restore latest --from <id> < klucz` (wszystko, co zdążyło trafić do B2) albo `restore '<czas>' --from <id>`,
-   sprawdzić dane, `promote`. Apka mogła już coś zapisać w pustej bazie.
-   `promote` to zastąpi, stare dane zostają w wolumenie `app-backup-before-<czas>`.
+1. Remove the old DNS record, as in [removing or rebuilding a VPS](#removing-or-rebuilding-a-vps). Rebuild the server:
+   `terraform -chdir=terraform apply -replace='module.app["<name>"].hcloud_server.this'`. If the server no longer
+   exists, `apply` without `-replace` is enough. Show the plan to the operator before `apply`.
+2. If the IP address was reused: `ssh-keygen -R <ip>`.
+3. `baseline.yml -l <name>`. It installs the backup with the same B2 key (kept in the Terraform state).
+4. `new-app.yml -l <name>`. What it does depends on Coolify:
+   - The database entry exists in Coolify: the database starts with the existing passwords. `DATABASE_URL` stays
+     valid. The database is empty.
+   - There is no database entry: a new empty database is created with new passwords, and `DATABASE_URL` is written
+     again.
+   - `new-app.yml` refuses and changes nothing when: `DATABASE_URL` exists but Coolify has no database (delete
+     `DATABASE_URL` in the panel and run it again); the database already ran without the `/opt/app-backup` mount (a
+     database from before backups); the VPS lacks the backup or SSH does not work (run `baseline.yml` first). The
+     checks are in `ansible/roles/new_app/tasks/preflight.yml`.
+5. Find the cluster id from before the failure: `ssh ... root@<ip> app-backup list`. The new empty database has its
+   own, newer id.
+6. `restore latest --from <id> < key` (everything that reached B2) or `restore '<time>' --from <id>`, check the data,
+   `promote`. The app may already have written something into the empty database. `promote` replaces it; the old data
+   stays in the volume `app-backup-before-<time>`.
 
-### Przejęty VPS
+### Compromised VPS
 
-Sygnał z zewnątrz: workflow `backup-audit` (GitHub Actions, co 6 godzin) kończy się błędem i GitHub wysyła maila, gdy
-plik w buckecie został ukryty wcześniej, niż robią to reguły, nadpisany inną treścią, albo gdy kopie przestały powstawać.
+A signal from outside: the `backup-audit` workflow (GitHub Actions, every 6 hours) fails, and GitHub sends an e-mail,
+when a file in the bucket was hidden earlier than the rules would hide it, overwritten with other content, or when
+backups stopped.
 
-Klucz B2 z VPS-a może tylko listować, czytać i zapisywać pliki w buckecie apki. Nie może trwale usunąć kopii.
-Może za to ukryć albo nadpisać plik, a także **dopisać fałszywą kopię** (klucz publiczny jest na VPS-ie). Ukryte pliki
-B2 usuwa po 14 dniach, więc **masz 14 dni na przywrócenie**. Kolejność ma znaczenie:
+The VPS's B2 key can only list, read and write files in the app's bucket. It cannot delete a backup for good. It can,
+however, hide or overwrite a file, and also **add a forged backup** (the public key is on the VPS). B2 deletes hidden
+files after 14 days, so **you have 14 days to bring them back**. The order matters:
 
-1. Ustalić najwcześniejszą możliwą chwilę przejęcia (T0, UTC). Wszystko, co w buckecie powstało później, jest niepewne.
-2. Wymienić klucz VPS-a. Stary klucz zostanie usunięty w ramach tego `apply`, więc atakujący traci dostęp do B2:
+1. Find the earliest possible moment of the compromise (T0, UTC). Everything that appeared in the bucket later is
+   untrusted.
+2. Replace the VPS key. The old key is deleted by this `apply`, so the attacker loses access to B2:
    ```bash
-   terraform -chdir=terraform apply -replace='module.backup["<nazwa>"].b2_application_key.vps'
+   terraform -chdir=terraform apply -replace='module.backup["<name>"].b2_application_key.vps'
    ```
-   Plan powinien pokazać tylko to jedno `replace`.
-3. Przywrócić pliki w buckecie `<prefiks>-app-<nazwa>` kluczem `terraform-admin` (panel B2, "Browse Files" z
-   pokazywaniem wszystkich wersji). Ukryty plik: usunąć jego znacznik ukrycia. Nadpisany: usunąć najnowszą wersję,
-   wtedy poprzednia znów jest bieżąca. Dotyczy wersji powstałych po T0. Sprawdzone 2026-12-13, zob.
-   [quickstart, krok 6](specs/4-postgres-backups/quickstart.md).
-4. Odtworzyć serwer, jak w [utraconym VPS](#utracony-vps) (`baseline.yml` da mu nowy klucz). **Nie odtwarzać bazy na
-   przejętym serwerze**: klucz prywatny byłby w jego pamięci.
-5. Odtworzyć bazę do chwili **sprzed T0** (`restore '<czas przed T0>'`) albo ze zrzutu sprzed T0. `app-backup` nie daje
-   kluczowi prywatnemu spotkać się z odtwarzanymi danymi, a odtworzona baza startuje bez sieci, ale dane wybrane po T0
-   mogą być podrzucone. `promote` bierze konfigurację serwera z żywej bazy, nie z kopii.
-6. Klucz GPG nie leży na VPS-ie, więc przejęty serwer nie odczyta starych kopii. Jeśli klucz prywatny trafił kiedyś
-   na przejęty serwer, kopie wszystkich apek nie są już poufne (jedna para kluczy). Wymiana pary wymaga osobnej decyzji.
+   The plan should show this one `replace` only.
+3. Bring back files in the bucket `<prefix>-app-<name>` with the `terraform-admin` key (B2 panel, "Browse Files" with
+   all versions shown). A hidden file: delete its hide marker. An overwritten file: delete the newest version, and the
+   previous one is current again. This applies to versions created after T0. Verified on 2026-12-13, see
+   [quickstart, step 6](specs/4-postgres-backups/quickstart.md).
+4. Rebuild the server as for a [lost VPS](#lost-vps) (`baseline.yml` gives it the new key). **Never restore the
+   database on the compromised server**: the private key would be in its memory.
+5. Restore the database to a moment **before T0** (`restore '<time before T0>'`) or from a dump taken before T0.
+   `app-backup` never lets the private key meet the restored data, and the restored database starts without network,
+   but data picked from after T0 may be planted. `promote` takes the server configuration from the live database, not
+   from the backup.
+6. The GPG private key is not on the VPS, so a compromised server cannot read old backups. If the private key was ever
+   on a compromised server, the backups of all apps are no longer confidential (one key pair). Replacing the pair
+   needs a separate decision.
 
-## Tokeny
+## Tokens
 
-| Token | Uprawnienia | Gdzie leży | Wygasa | Po wygaśnięciu |
+| Token | Rights | Where it lives | Expires | When it expires |
 |---|---|---|---|---|
-| Coolify API | `read`, `write`, `deploy` | `ansible/secrets.yml` | ok. 2027-01-13 | nie działają playbooki |
-| Cloudflare `ops-stack new-app DNS` | `Zone > DNS > Edit`, tylko `example.com` | `ansible/secrets.yml` | 2027-12-14 | nie działa `new-app.yml` |
-| Grafana `apps-vps-alloy` | `metrics:write`, `logs:write` | `ansible/secrets.yml` i VPS-y | ok. 2027-12-14 | VPS-y przestają wysyłać logi i metryki |
-| Hetzner API | Read & Write | `terraform/terraform.tfvars` | według panelu | nie działa Terraform |
-| B2 `terraform-admin` | wszystkie buckety, `Read and Write` | `terraform/terraform.tfvars` | bez terminu | nie działa Terraform; nigdy na VPS |
-| B2 `terraform-state` | tylko `example-terraform-state`: listowanie, odczyt, zapis (bez kasowania) | `~/.config/ops-stack/b2-credentials` | bez terminu | nie działa `terraform` ani `inventory.sh` |
-| B2 `backup-audit` | wszystkie buckety: tylko listowanie nazw i wersji | sekrety repo `B2_AUDIT_KEY_ID`, `B2_AUDIT_KEY` (z `terraform output backup_audit_key`) | bez terminu | audyt kopii (`backup-audit.yml`) kończy się błędem |
-| B2 `app-<nazwa>-vps` | tylko `<prefiks>-app-<nazwa>`: listowanie, odczyt, zapis (bez kasowania) | stan Terraform, `/opt/app-backup/mount/walg.env` na VPS | bez terminu | backup tej apki zgłasza `reason=storage` |
-| GitHub `gh` | logowanie operatora | keyring | nie dotyczy | nie działa `new-app.yml` |
+| Coolify API | `read`, `write`, `deploy` | `ansible/secrets.yml` | about 2027-01-13 | the playbooks stop working |
+| Cloudflare `ops-stack new-app DNS` | `Zone > DNS > Edit`, the installation's zone only | `ansible/secrets.yml` | 2027-12-14 | `new-app.yml` stops working |
+| Grafana `apps-vps-alloy` | `metrics:write`, `logs:write` | `ansible/secrets.yml` and the VPSes | about 2027-12-14 | the VPSes stop sending logs and metrics |
+| Hetzner API | Read & Write | `terraform/terraform.tfvars` | as set in the panel | Terraform stops working |
+| B2 `terraform-admin` | all buckets, `Read and Write` | `terraform/terraform.tfvars` | never | Terraform stops working; never on a VPS |
+| B2 `terraform-state` | `<prefix>-terraform-state` only: list, read, write (no delete) | `~/.config/ops-stack/b2-credentials` | never | `terraform` and `inventory.sh` stop working |
+| B2 `backup-audit` | all buckets: list names and versions only | repository secrets `B2_AUDIT_KEY_ID`, `B2_AUDIT_KEY` (from `terraform output backup_audit_key`) | never | the backup audit (`backup-audit.yml`) fails |
+| B2 `app-<name>-vps` | `<prefix>-app-<name>` only: list, read, write (no delete) | Terraform state, `/opt/app-backup/mount/walg.env` on the VPS | never | that app's backup reports `reason=storage` |
+| GitHub `gh` | the operator's login | keyring | n/a | `new-app.yml` stops working |
 
-Wymiana: utworzyć nowy token, `uv run ansible-vault edit secrets.yml`, usunąć stary w panelu. Po wymianie
-tokenu Grafany uruchomić `baseline.yml` dla wszystkich apek. Klucz B2 VPS-a wymienia się jak w [przejętym VPS](#przejęty-vps).
+Replacing a token: create a new one, `uv run ansible-vault edit secrets.yml`, delete the old one in the panel. After
+replacing the Grafana token, run `baseline.yml` for all apps. The VPS's B2 key is replaced as for a
+[compromised VPS](#compromised-vps).

@@ -145,7 +145,7 @@ def main() -> int:
             f.write("## Backup audit\n\n```text\n" + text + "\n```\n")
     if failed:
         print("::error::backup audit failed: see the report above. Hidden files can be recovered for "
-              f"{HIDDEN_TO_DELETE_DAYS} days (SETUP.md, 'Przejęty VPS').")
+              f"{HIDDEN_TO_DELETE_DAYS} days (SETUP.md, 'Compromised VPS').")
     return 1 if failed else 0
 
 
