@@ -1,34 +1,34 @@
 # coolify/
 
-Lokalny Coolify (orkiestrator deployów) i tunel Cloudflare na webhooki GitHuba. Pełny kontekst:
-`specs/2-coolify-cloudflare-tunnel/` (plan, research, kontrakt endpointu). Uruchomienie i
-weryfikacja krok po kroku: `quickstart.md` w tym folderze spec.
+Coolify (the deploy orchestrator) and the Cloudflare Tunnel for GitHub webhooks. Full context:
+`specs/2-coolify-cloudflare-tunnel/` (plan, research, endpoint contract). Running and checking it step by step:
+`quickstart.md` in that spec folder.
 
-## Pliki
+## Files
 
-- `compose.yaml`: Coolify + Postgres + Redis. `compose.tunnel.yaml`: `cloudflared`, włączany przez
-  `COMPOSE_FILE` w `.env` dopiero, gdy istnieje domena i tunel.
-- `cloudflared.yml`: trasy tunelu. Jedna dokładna ścieżka webhooka, reszta 404.
-- `init-env.sh`: jednorazowo generuje `.env`. `host/daemon.json`: ustawienia Dockera na hoście.
-- `tests/config.sh`: offline, uruchamiać po każdej zmianie w tym katalogu.
-  `tests/webhook-signature.sh`: na działającym Coolify; poprawny podpis wyzwala prawdziwy deploy.
+- `compose.yaml`: Coolify + Postgres + Redis. `compose.tunnel.yaml`: `cloudflared`, turned on through `COMPOSE_FILE`
+  in `.env` only once a domain and a tunnel exist.
+- `cloudflared.yml`: tunnel routes. One exact webhook path, everything else 404.
+- `init-env.sh`: generates `.env` once. `host/daemon.json`: Docker settings of the host.
+- `tests/config.sh`: offline; run it after every change in this directory.
+  `tests/webhook-signature.sh`: against a running Coolify; a valid signature triggers a real deploy.
 
-## Zasady i pułapki
+## Rules and pitfalls
 
-- `.env` należy do roota: `APP_KEY` i hasło bazy wystarczą, by odczytać klucze SSH do VPS-ów.
-  Nie czytać go i nie zmieniać właściciela z powrotem.
-- Docker tylko przez `sudo`. Nie dodawać użytkownika do grupy `docker` (to root bez hasła).
-- Każdy port musi mieć prefiks `127.0.0.1:`. Porty Dockera omijają zwykłe reguły firewalld.
-- Kontenery wchodzą na hosta strefą firewalld `docker` (ACCEPT), z pominięciem strefy `remote`.
-  Reguła `drop` dla `10.77.0.1` w strefie `docker` chroni sshd; nie usuwać.
-- Nie montować gniazda Dockera i nie uruchamiać oficjalnego instalatora Coolify: działa jako
-  root, zmienia `daemon.json` i dopisuje klucz SSH do roota. Serwer `localhost` w panelu jest
-  celowo nieosiągalny, bo apki wdrażamy wyłącznie na VPS-y.
-- `docker compose down -v` usuwa bazę i klucze SSH. Utrata `APP_KEY` z `.env` czyni sekrety w
-  bazie nieczytelnymi.
-- Nowa ścieżka w `cloudflared.yml` wystawia kolejny fragment Coolify do internetu. Panel, który
-  ma klucze SSH roota do VPS-ów, nie może wyjść przez tunel.
-- Systemowa usługa `cloudflared.service` (tunel `pc`, zdalny SSH) to osobny tunel. Nie ruszać.
-- "Ping" z GitHuba jest zielony nawet przy złym sekrecie. Dowodem jest dopiero push.
-- Obrazy są przypięte digestem, a `AUTOUPDATE=false`. Aktualizacja = zmiana tagu i digestu w
-  repo, po sprawdzeniu `docker-compose.prod.yml` w nowym tagu Coolify.
+- `.env` belongs to root: `APP_KEY` and the database password are enough to read the SSH keys to the VPSes. Do not
+  read it and do not change its owner back.
+- Docker only through `sudo`. Never add the user to the `docker` group (that is root without a password).
+- Every port must carry the `127.0.0.1:` prefix. Docker's ports bypass the usual firewalld rules.
+- With firewalld, containers reach the host through the `docker` zone (ACCEPT), bypassing the host's other zones. A
+  `drop` rule for the host's own address in the `docker` zone protects sshd; do not remove it.
+- Do not mount the Docker socket and do not run Coolify's official installer: it runs as root, changes `daemon.json`
+  and adds an SSH key to root. The `localhost` server in the panel is unreachable on purpose, because apps are
+  deployed to VPSes only.
+- `docker compose down -v` deletes the database and the SSH keys. Losing `APP_KEY` from `.env` makes the secrets in
+  the database unreadable.
+- Every new path in `cloudflared.yml` exposes another part of Coolify to the internet. The panel, which holds root
+  SSH keys to the VPSes, must never go out through the tunnel.
+- Any other `cloudflared` service on the host is a separate tunnel. Leave it alone.
+- GitHub's "ping" is green even with a wrong secret. Only a push proves the webhook works.
+- Images are pinned by digest and `AUTOUPDATE=false`. Upgrading means changing the tag and digest in the repository,
+  after checking `docker-compose.prod.yml` of the new Coolify tag.

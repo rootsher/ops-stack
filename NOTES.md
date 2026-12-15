@@ -1,13 +1,13 @@
 # ops-stack
 
-Central toolkit for managing and overseeing the full SDLC of a personal app ecosystem  - 
-infrastructure provisioning, deployment, and monitoring. Runs locally, on the owner's own
-machine.
+Central toolkit for managing and overseeing the full SDLC of a personal app ecosystem:
+infrastructure provisioning, deployment, and monitoring. It runs on one machine of the operator's
+choice, which may be switched off at any time.
 
 ## Three-layer architecture
 
 1. **`ops-stack`** (this repo) - the control plane. Provisioning tooling, the deploy
-   orchestrator (Coolify), and read-only observability access. Runs locally.
+   orchestrator (Coolify), and read-only observability access.
 2. **`app-*`** - one GitHub repo + one dedicated Hetzner VPS per application (one app per
    VPS). Each app is fully autonomous: independent of the other apps and of `ops-stack`'s
    availability. Each app ships its own logs/metrics to the cloud and performs its own
@@ -67,11 +67,11 @@ Decided in chat (2026-06-15); implementation progress is tracked in the issues b
   internal stack: **Next.js + React + Node + Postgres**.
 - **Telemetry (logs + metrics)**: **Grafana Cloud** (hosted, free tier first: 10k active
   series, 50GB each logs/traces/profiles, 14-day retention). Self-hosting Grafana/Loki/Mimir
-  locally was deliberately rejected - the ingest path needs an always-on, publicly reachable
-  service, which the local machine isn't. Per-app separation is via an `app` label set from
+  next to `ops-stack` was deliberately rejected - the ingest path needs an always-on, publicly
+  reachable service, which the `ops-stack` machine is not required to be. Per-app separation is via an `app` label set from
   the provisioning variable, not via separate Grafana Cloud stacks (that would fragment the
-  free-tier quota). One Grafana stack, one dashboard templated with an `$app` picker variable
-  - adding app N+1 needs zero manual Grafana work. Logs are read from journald (container logs
+  free-tier quota). One Grafana stack, one dashboard templated with an `$app` picker variable:
+  adding app N+1 needs zero manual Grafana work. Logs are read from journald (container logs
   included, via Docker's journald driver); host metrics only, since each VPS runs one app.
 - **Backups (PITR + LTR)**: **Backblaze B2**, deliberately off-Hetzner for real
   disaster-recovery isolation. Each app's VPS runs **WAL-G 3.0.9** (pinned: from 3.0.10 base
@@ -99,7 +99,7 @@ to `rootsher/app-demo` deploys to the `demo` VPS at `demo-app.example.com` throu
 running end-to-end (provisioned, deployable, observed, backed up), in dependency order:
 
 1. #1 - Terraform: VPS + firewall on Hetzner
-2. #2 - Coolify locally + Cloudflare Tunnel for GitHub webhooks
+2. #2 - Coolify + Cloudflare Tunnel for GitHub webhooks
 3. #3 - Ansible: shared agent baseline on the app VPS
 4. #4 - Postgres PITR + LTR backups to Backblaze B2
 5. #5 - Grafana Cloud + Alloy, per-app breakdown

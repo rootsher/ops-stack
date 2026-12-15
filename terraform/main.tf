@@ -36,7 +36,7 @@ module "backup" {
   bucket_prefix = var.b2_bucket_prefix
 }
 
-# The backup audit (.github/workflows/backup-audit.yml) runs on GitHub, away from every VPS and from this PC. It only
+# The backup audit (.github/workflows/backup-audit.yml) runs on GitHub, away from every VPS and from the `ops-stack` machine. It only
 # lists file names and versions: no reading, writing or deleting, no bucket settings.
 resource "b2_application_key" "audit" {
   key_name     = "backup-audit"
