@@ -19,7 +19,7 @@ pinned in `uv.lock` and run through `uv run` (no `sudo`, reproducible). The inve
 
 - Rerunning the playbook is safe and reports `changed=0` when nothing drifted.
 - New baseline software is a new role in the same playbook.
-- Coolify registration happens from the PC through its API; nothing on the VPS talks to Coolify.
+- Coolify registration happens from the `ops-stack` machine through its API; nothing on the VPS talks to Coolify.
 
 ## Alternatives considered
 

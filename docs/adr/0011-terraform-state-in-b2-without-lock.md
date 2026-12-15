@@ -6,7 +6,7 @@
 
 ## Context
 
-From issue #4 the Terraform state holds a B2 application key per app. A state file only on the PC's disk could be
+From issue #4 the Terraform state holds a B2 application key per app. A state file only on one machine's disk could be
 lost, and had no history.
 
 ## Decision

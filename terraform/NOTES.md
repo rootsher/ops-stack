@@ -1,53 +1,52 @@
 # terraform/
 
-Provisionuje jeden Hetzner Cloud VPS + firewall per apka. Moduł: `modules/app-vps/`;
-root config tu w `terraform/` instancjonuje go przez `for_each = var.apps` (jeden wpis mapy
-= jedna apka). Zob. `specs/1-hetzner-vps-provisioning/` dla pełnego kontekstu (spec, plan,
-research, data-model, kontrakt modułu).
+Provisions one Hetzner Cloud VPS and firewall per app. Module: `modules/app-vps/`; the root configuration here in
+`terraform/` instantiates it with `for_each = var.apps` (one map entry = one app). Full context:
+`specs/1-hetzner-vps-provisioning/` (spec, plan, research, data model, module contract).
 
-## Pułapka: kolejność tworzenia firewalla i serwera
+## Pitfall: order of firewall and server creation
 
-Firewall MUSI być przypięty do VPS przez `firewall_ids` na zasobie `hcloud_server`, nigdy
-przez blok `apply_to` na zasobie `hcloud_firewall`. `apply_to` odwołujący się do id serwera
-odwraca zależność tak, że Terraform tworzy serwer (realny publiczny IP, zero firewalla)
-*przed* firewallem, mimo że oba zasoby są w tym samym `apply` - to realne okno czasowe bez
-ochrony, nie teoretyczny niuans (wykryte przez code review, potwierdzone `terraform graph`).
-Przy każdej zmianie w `modules/app-vps/main.tf` sprawdź `terraform graph`, że
-`hcloud_server.this` zależy od `hcloud_firewall.this`, nie odwrotnie.
+The firewall MUST be attached to the VPS through `firewall_ids` on the `hcloud_server` resource, never through an
+`apply_to` block on the `hcloud_firewall` resource. An `apply_to` that refers to the server id reverses the
+dependency, so Terraform creates the server (a real public IP, no firewall) *before* the firewall, even within one
+`apply`. That is a real window without protection, not a theoretical detail (found in code review, confirmed with
+`terraform graph`). After every change to `modules/app-vps/main.tf`, check with `terraform graph` that
+`hcloud_server.this` depends on `hcloud_firewall.this`, not the other way round.
 
-## Co jest, a czego nie ma
+## What is here and what is not
 
-- Stan leży w B2 (`backend.tf`; nazwa bucketu w `backend.hcl`, poza Gitem: `terraform init -backend-config=backend.hcl`).
-  Klucz: `~/.config/ops-stack/b2-credentials`.
-  W stanie są jawne klucze B2 apek, więc nie kopiować go w inne miejsca.
-- **Brak blokady stanu.** `use_lockfile` nie działa: B2 odpowiada 501 na zapis warunkowy (sprawdzone 2026-10-08).
-  Nie uruchamiać dwóch `apply` naraz.
-- Każdy zapis stanu to nowa wersja pliku, a klucz nie może jej usunąć. Cofnięcie: pobrać starszą wersję z B2,
-  podnieść w niej `serial` ponad obecny i użyć `terraform state push`.
-- Brak CI dla tego katalogu - weryfikacja to ręczne `terraform fmt`/`validate`/`plan`
-  (patrz `specs/1-hetzner-vps-provisioning/quickstart.md`).
-- Konfiguracja oprogramowania wewnątrz VPS (Docker, Coolify, Alloy, backup agent) to
-  osobny etap (Ansible, issue #3) - nie tutaj.
-- `terraform.tfvars` (realny, z tokenem) jest gitignored; commituje się tylko
-  `terraform.tfvars.example` z fałszywymi, dokumentacyjnymi IP (RFC 5737).
+- The state lives in B2 (`backend.tf`; the bucket name is in `backend.hcl`, outside Git:
+  `terraform init -backend-config=backend.hcl`). Key: `~/.config/ops-stack/b2-credentials`.
+  The state holds the apps' B2 keys in clear text, so never copy it anywhere else.
+- **No state lock.** `use_lockfile` does not work: B2 answers 501 to a conditional write (verified 2026-10-08).
+  Never run two `apply` at once.
+- Every state write is a new version of the file, and the key cannot delete it. Rolling back: download an older
+  version from B2, raise its `serial` above the current one and use `terraform state push`.
+- No CI for this directory: checks are a manual `terraform fmt`/`validate`/`plan`
+  (see `specs/1-hetzner-vps-provisioning/quickstart.md`).
+- Software inside the VPS (Docker, Coolify server entry, Alloy, backups) is a separate stage (Ansible), not here.
+- `terraform.tfvars` (the real one, with tokens) is ignored by Git; only `terraform.tfvars.example` with fake
+  documentation IPs (RFC 5737) is committed.
 
-## Zapora i klucze
+## Firewall and keys
 
-- Porty 80/443 są otwarte tylko dla zakresów Cloudflare (lista w `modules/app-vps/main.tf`,
-  źródło: cloudflare.com/ips). Każda domena apki musi więc iść przez proxy Cloudflare.
-- `ssh_allowed_ips` to publiczny adres maszyny `ops-stack`. Gdy dostawca go zmieni, nowe deploye
-  staną do czasu poprawki w `terraform.tfvars` i `apply`; działające apki nie ucierpią.
-- Klucz publiczny Coolify trafia na serwer tylko przy jego tworzeniu. `ignore_changes` na
-  `ssh_keys` chroni istniejący serwer przed odtworzeniem, gdy klucz się zmieni.
-- Na nowe serwery trafiają dwa klucze: Coolify (`coolify_ssh_public_key`) i operatora
-  (`operator_ssh_public_key`, dla Ansible, `ansible/`). Klucz operatora trafia tylko przy tworzeniu
-  serwera. Istniejące serwery go nie dostają przez `apply` (`ssh_keys` jest w `ignore_changes`).
-  Odtworzenie istniejącego serwera z kluczem operatora: `terraform apply -replace` (kroki w
-  `specs/3-ansible-agent-baseline/quickstart.md`). Usuwa dane na serwerze.
+- Ports 80/443 are open only to Cloudflare's ranges (list in `modules/app-vps/main.tf`, source: cloudflare.com/ips).
+  So every app domain must go through the Cloudflare proxy.
+- `ssh_allowed_ips` is the public address of the machine that runs `ops-stack`. If it changes, new deploys stop until
+  `terraform.tfvars` is fixed and applied; running apps are not affected.
+- Coolify's public key reaches a server only when it is created. `ignore_changes` on `ssh_keys` keeps an existing
+  server from being rebuilt when the key changes.
+- New servers get two keys: Coolify's (`coolify_ssh_public_key`) and the operator's (`operator_ssh_public_key`, for
+  Ansible, `ansible/`). The operator's key also reaches a server only at creation; existing servers do not get it
+  through `apply` (`ssh_keys` is in `ignore_changes`). Rebuilding an existing server with the operator's key:
+  `terraform apply -replace` (steps in `specs/3-ansible-agent-baseline/quickstart.md`). It deletes the data on the
+  server.
 
-## Buckety na backupy
+## Backup buckets
 
-- `modules/app-backup/`: bucket `<b2_bucket_prefix>-app-<nazwa>`, retencja i klucz dla VPS-a. Retencję egzekwuje B2, nie VPS.
-- Klucz z VPS-a nigdy nie dostaje `deleteFiles`. Bez `listBuckets` interfejs S3 w B2 odpowiada 403.
-- Bucket ma `prevent_destroy`: usunięcie apki z `terraform.tfvars` zatrzymuje się na `plan`. Kopie zostają, gdy bucket
-  najpierw wypadnie ze stanu: `terraform state rm 'module.backup["<nazwa>"].b2_bucket.this'`, potem `apply`.
+- `modules/app-backup/`: the bucket `<b2_bucket_prefix>-app-<name>`, its retention and the VPS key. Retention is
+  enforced by B2, not by the VPS.
+- The VPS key never gets `deleteFiles`. Without `listBuckets`, the B2 S3 API answers 403.
+- `backup_audit_key` (root `main.tf`): a list-only key for the backup audit on GitHub Actions.
+- The bucket has `prevent_destroy`: removing an app from `terraform.tfvars` stops at `plan`. The backups stay if the
+  bucket leaves the state first: `terraform state rm 'module.backup["<name>"].b2_bucket.this'`, then `apply`.

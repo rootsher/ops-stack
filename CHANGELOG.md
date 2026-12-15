@@ -14,7 +14,8 @@ in `specs/<number>-*/`, decisions in [docs/adr/](docs/adr/).
   CI logs.
 - README and changelog in English, monthly costs in the README.
 - Directory notes are `NOTES.md`; editor and tool configuration directories are no longer tracked.
-- `SETUP.md` and `APP_CONTRACT.md` in English.
+- Everything except the specs in English: `SETUP.md`, `APP_CONTRACT.md` and the directory notes. Docs no longer
+  assume where `ops-stack` runs.
 
 ### Fixed
 

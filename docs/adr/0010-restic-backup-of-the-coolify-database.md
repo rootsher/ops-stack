@@ -5,7 +5,7 @@
 
 ## Context
 
-Coolify's database on the PC holds the deploy configuration and SSH keys to every server. Losing the PC must not
+Coolify's database on the `ops-stack` machine holds the deploy configuration and SSH keys to every server. Losing that machine must not
 mean rebuilding it by hand.
 
 ## Decision
@@ -17,7 +17,7 @@ KeePassXC, together with the restic password.
 
 ## Consequences
 
-- A new PC is restored with one command plus two values from KeePassXC.
+- A new `ops-stack` machine is restored with one command plus two values from KeePassXC.
 - The backup alone is useless to whoever steals it.
 - This covers `ops-stack` only. App databases are backed up by their own VPS (ADR-0012).
 
