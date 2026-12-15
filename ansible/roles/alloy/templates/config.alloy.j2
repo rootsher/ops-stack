@@ -241,3 +241,52 @@ loki.write "cloud" {
 		}
 	}
 }
+
+// ---- Traces: OTLP over HTTP from the app container to Grafana Cloud (Tempo) ----
+// Listens only on the dummy interface otlp0; the app reaches it through its Docker network's gateway.
+
+otelcol.receiver.otlp "app" {
+	http {
+		endpoint = "{{ alloy_otlp_address }}:{{ alloy_otlp_port }}"
+	}
+
+	output {
+		traces = [otelcol.processor.transform.app.input]
+	}
+}
+
+// service.name is the app's name, whatever the app sets: it is the app label of traces.
+otelcol.processor.transform "app" {
+	error_mode = "ignore"
+
+	trace_statements {
+		context    = "resource"
+		statements = [
+			`set(attributes["service.name"], {{ app_name | to_json }})`,
+			`set(attributes["service.namespace"], "apps")`,
+			`set(attributes["deployment.environment.name"], "production")`,
+		]
+	}
+
+	output {
+		traces = [otelcol.processor.batch.app.input]
+	}
+}
+
+otelcol.processor.batch "app" {
+	output {
+		traces = [otelcol.exporter.otlphttp.cloud.input]
+	}
+}
+
+otelcol.auth.basic "cloud" {
+	username = {{ grafana_cloud_otlp_user | to_json }}
+	password = local.file.token.content
+}
+
+otelcol.exporter.otlphttp "cloud" {
+	client {
+		endpoint = {{ grafana_cloud_otlp_url | to_json }}
+		auth     = otelcol.auth.basic.cloud.handler
+	}
+}

@@ -9,6 +9,8 @@ new_app_webhook_url: "https://hooks.{{ domain }}/webhooks/source/github/events/m
 new_app_ready_url: "https://{{ new_app_domain }}/api/ready"
 new_app_panel_url: "{{ coolify_api_url | regex_replace('/api/v1$', '') }}"
 new_app_dns_comment: managed by ops-stack
+# Grafana Faro collector URL of this app (Frontend Observability > the app > its snippet), given with -e faro_url=...
+new_app_faro_url: "{{ faro_url | default('') }}"
 
 new_app_postgres_image: postgres:18.7-trixie
 # The superuser; its password is drawn by Coolify and never read. The app connects as new_app_db_role.

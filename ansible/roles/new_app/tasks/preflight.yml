@@ -12,6 +12,13 @@
       new-app.yml needs exactly one app: run uv run ansible-playbook new-app.yml -l <name>
       (selected: {{ ansible_play_hosts_all | length }} hosts, -l {{ 'given' if ansible_limit is defined else 'missing' }})
 
+- name: Preflight | Faro collector URL, when given, is an https address
+  ansible.builtin.assert:
+    that: new_app_faro_url is regex('^https://[A-Za-z0-9.-]+/[A-Za-z0-9/_.-]+$')
+    quiet: true
+    fail_msg: "faro_url must be the collector URL from Grafana Frontend Observability (https://.../collect/<key>)"
+  when: new_app_faro_url | length > 0
+
 - name: Preflight | app name is valid and not localhost
   # delegate_to localhost would otherwise mean the VPS and send it the tokens.
   ansible.builtin.assert:
@@ -336,6 +343,7 @@
 - name: Preflight | is DATABASE_URL there
   ansible.builtin.set_fact:
     new_app_has_url: "{{ new_app_apps | length == 1 and 'DATABASE_URL' in (coolify_server_resp.json | map(attribute='key') | list) }}"
+    new_app_env_keys: "{{ (coolify_server_resp.json | map(attribute='key') | list) if new_app_apps | length == 1 else [] }}"
 
 # A new, empty database would not match the stored DATABASE_URL.
 - name: Preflight | DATABASE_URL must not point at a missing database

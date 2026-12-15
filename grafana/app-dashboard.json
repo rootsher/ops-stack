@@ -29,6 +29,14 @@
         "regex": "/-logs$/"
       },
       {
+        "name": "traces",
+        "label": "Traces data",
+        "type": "datasource",
+        "query": "tempo",
+        "regex": "/-traces$/",
+        "hide": 0
+      },
+      {
         "name": "app",
         "label": "App",
         "type": "query",
@@ -1094,6 +1102,48 @@
       ]
     },
     {
+      "id": 32,
+      "title": "Slowest requests (traces)",
+      "type": "table",
+      "datasource": {
+        "type": "tempo",
+        "uid": "${traces}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 51,
+        "w": 24,
+        "h": 10
+      },
+      "description": "Server requests of the app from OpenTelemetry, slowest first. Click a trace ID for the full trace with its database queries.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "sortBy": [
+          {
+            "displayName": "Duration",
+            "desc": true
+          }
+        ],
+        "cellHeight": "sm"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${traces}"
+          },
+          "queryType": "traceql",
+          "limit": 50,
+          "tableType": "traces",
+          "query": "{resource.service.name=\"$app\" && kind=server}"
+        }
+      ]
+    },
+    {
       "id": 23,
       "title": "Database up",
       "type": "stat",
@@ -1103,7 +1153,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 51,
+        "y": 61,
         "w": 4,
         "h": 4
       },
@@ -1159,7 +1209,7 @@
       },
       "gridPos": {
         "x": 4,
-        "y": 51,
+        "y": 61,
         "w": 5,
         "h": 4
       },
@@ -1200,7 +1250,7 @@
       },
       "gridPos": {
         "x": 9,
-        "y": 51,
+        "y": 61,
         "w": 5,
         "h": 4
       },
@@ -1241,7 +1291,7 @@
       },
       "gridPos": {
         "x": 14,
-        "y": 51,
+        "y": 61,
         "w": 5,
         "h": 4
       },
@@ -1301,7 +1351,7 @@
       },
       "gridPos": {
         "x": 19,
-        "y": 51,
+        "y": 61,
         "w": 5,
         "h": 4
       },
@@ -1357,7 +1407,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 55,
+        "y": 65,
         "w": 12,
         "h": 8
       },
@@ -1402,7 +1452,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 55,
+        "y": 65,
         "w": 12,
         "h": 8
       },
@@ -1448,7 +1498,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 63,
+        "y": 73,
         "w": 24,
         "h": 10
       },
@@ -1604,6 +1654,13 @@
                   "id": "isNull",
                   "options": {}
                 }
+              },
+              {
+                "fieldName": "query",
+                "config": {
+                  "id": "isNull",
+                  "options": {}
+                }
               }
             ]
           }
@@ -1644,7 +1701,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 73,
+        "y": 83,
         "w": 24,
         "h": 8
       },
@@ -1680,7 +1737,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 81,
+        "y": 91,
         "w": 24,
         "h": 5
       },
@@ -1717,7 +1774,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 86,
+        "y": 96,
         "w": 24,
         "h": 5
       },
@@ -1751,7 +1808,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 91,
+        "y": 101,
         "w": 24,
         "h": 14
       },
@@ -1847,6 +1904,30 @@
       "targetBlank": true,
       "icon": "info",
       "tooltip": "Loki with this app selected",
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": false,
+      "tags": []
+    },
+    {
+      "title": "Explore traces",
+      "type": "link",
+      "url": "/explore?left={\"datasource\":\"${traces}\",\"queries\":[{\"refId\":\"A\",\"queryType\":\"traceql\",\"query\":\"{resource.service.name=\\\"${app}\\\"}\"}],\"range\":{\"from\":\"now-1h\",\"to\":\"now\"}}",
+      "targetBlank": true,
+      "icon": "info",
+      "tooltip": "Tempo with this app selected",
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": false,
+      "tags": []
+    },
+    {
+      "title": "Frontend",
+      "type": "link",
+      "url": "/a/grafana-kowalski-app/apps",
+      "targetBlank": true,
+      "icon": "info",
+      "tooltip": "Grafana Faro: browser errors, Web Vitals and sessions",
       "asDropdown": false,
       "includeVars": false,
       "keepTime": false,
