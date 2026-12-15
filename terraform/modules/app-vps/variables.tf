@@ -1,10 +1,10 @@
 variable "app_name" {
   type        = string
-  description = "Nazwa apki; używana jako nazwa serwera Hetznera."
+  description = "App name; also the name of the Hetzner server."
 
   validation {
     condition     = length(trimspace(var.app_name)) > 0
-    error_message = "app_name nie może być pustym stringiem."
+    error_message = "app_name must not be empty."
   }
 }
 
@@ -17,7 +17,7 @@ variable "server_type" {
 variable "location" {
   type        = string
   default     = "fsn1"
-  description = "Region Hetznera, w którym powstaje VPS."
+  description = "Hetzner location the VPS is created in."
 }
 
 variable "ssh_allowed_ips" {
