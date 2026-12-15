@@ -210,7 +210,8 @@ Day to day:
 ├── docs/adr/              architecture decision records
 ├── SETUP.md               rebuild everything from zero
 ├── APP_CONTRACT.md        what an app must provide
-└── CHANGELOG.md           history of changes
+├── CHANGELOG.md           history of changes
+└── LICENSE                MIT
 ```
 
 Directories with their own rules carry a `NOTES.md` (pitfalls, conventions, how to test).
