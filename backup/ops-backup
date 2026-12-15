@@ -2,7 +2,7 @@
 # Daily encrypted backup of the Coolify database to Backblaze B2, and the way back.
 # The secrets inside are encrypted with APP_KEY, which is not in the backup: it lives in KeePassXC.
 #   sudo backup/ops-backup setup     first time: connect B2; later: reinstall. Backup and drill at the end
-#   sudo backup/ops-backup restore   new PC, in a fresh clone: restore the database and start Coolify
+#   sudo backup/ops-backup restore   new machine, in a fresh clone: restore the database and start Coolify
 #   sudo ops-backup run|drill|list   backup now | prove that the last one restores | show backups
 set -euo pipefail
 umask 077

@@ -3,7 +3,7 @@
 # requires-python = ">=3.12"
 # dependencies = ["b2sdk==2.13.6"]
 # ///
-"""Backup audit: checks every app backup bucket from outside, away from the VPS and from the operator's PC.
+"""Backup audit: checks every app backup bucket from outside, away from the VPS and from the `ops-stack` machine.
 
 The VPS key can hide or overwrite files (never delete them), and B2 deletes hidden files 14 days later. Nothing on a
 compromised VPS can be trusted to report that, so this runs on GitHub Actions with a list-only key and fails when:

@@ -9,7 +9,7 @@ Issue #1 needed somewhere to keep Terraform state. Only one operator runs Terraf
 
 ## Decision
 
-Use the default `local` backend: the state file lives on the PC, outside Git.
+Use the default `local` backend: the state file lives on the operator's machine, outside Git.
 
 ## Consequences
 

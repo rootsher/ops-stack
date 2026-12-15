@@ -5,7 +5,7 @@
 
 ## Context
 
-Backups in B2 must stay confidential even if the B2 account, a VPS, or the PC is compromised.
+Backups in B2 must stay confidential even if the B2 account, a VPS, or the `ops-stack` machine is compromised.
 
 ## Decision
 

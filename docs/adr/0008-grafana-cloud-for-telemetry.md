@@ -5,7 +5,7 @@
 
 ## Context
 
-Apps must ship logs and metrics somewhere that is always on and publicly reachable. The PC is neither.
+Apps must ship logs and metrics somewhere that is always on and publicly reachable. The `ops-stack` machine need not be either.
 
 ## Decision
 
@@ -17,9 +17,8 @@ variable: adding an app needs no Grafana work. The VPS token can only write.
 
 - No telemetry infrastructure to run; 14-day retention and free-tier quotas are the limits.
 - Only host metrics, since each VPS runs one app.
-- Private events from the operator's PC use the same stack under a separate job and token.
 
 ## Alternatives considered
 
-- Self-hosted Grafana, Loki and Mimir on the PC: the ingest path would depend on the PC (ADR-0002).
+- Self-hosted Grafana, Loki and Mimir next to `ops-stack`: the ingest path would depend on that machine (ADR-0002).
 - One Grafana stack per app: fragments the free quota.

@@ -1,111 +1,113 @@
 # ansible/
 
-Baseline na każdym VPS apki: Docker, Grafana Alloy, backup bazy i wpis serwera w lokalnym Coolify. Decyzje:
-`specs/3-ansible-agent-baseline/` (plan, research, kontrakt etykiet) oraz `specs/4-postgres-backups/` (backup).
+The baseline of every app VPS: Docker, Grafana Alloy, database backups and the server entry in Coolify. Decisions:
+`specs/3-ansible-agent-baseline/` (plan, research, label contract) and `specs/4-postgres-backups/` (backups).
 
-## Uruchomienie
+## Running
 
 ```bash
 cd ansible
 export ANSIBLE_VAULT_PASSWORD_FILE=~/.config/ops-stack/vault-pass
-uv run ansible-playbook baseline.yml -l demo   # jedna apka
-uv run ansible-playbook baseline.yml           # wszystkie
+uv run ansible-playbook baseline.yml -l demo   # one app
+uv run ansible-playbook baseline.yml           # all apps
 ```
 
-Nowa apka, po `baseline.yml` (repo, DNS, Coolify, baza, webhook, pierwszy deploy; zawsze dokładnie jedna):
+A new app, after `baseline.yml` (repository, DNS, Coolify, database, webhook, first deploy; always exactly one app):
 
 ```bash
 uv run ansible-playbook new-app.yml -l demo
 ```
 
-- Hasło do `secrets.yml` (Ansible Vault) leży w `~/.config/ops-stack/vault-pass` (0600, poza repo). Klucz SSH
-  `~/.ssh/id_ed25519_vps` jest bez hasła. Decyzja operatora: przebieg o nic nie pyta.
-- Token Cloudflare (`ops-stack new-app DNS`) wygasa 2027-12-14; potrzebny tylko w `new-app.yml`.
-- Token Coolify wygasa ok. 2027-01-13, token Grafany `apps-vps-alloy` ok. 2027-12-14. Po wygaśnięciu pierwszego
-  nie działa tylko playbook; po wygaśnięciu drugiego VPS przestaje wysyłać logi i metryki.
-- Grafana jest wspólna z monitoringiem PC (`job="secmon"`, folder `PC Security`). Apki mają osobny token,
-  `job` równe `vps` i `node` oraz folder `Apps`. Nie mieszać.
-- `-l <app>` wybiera apkę. Nazwy i adresy dają `terraform output -json apps` (przez `inventory.sh`).
-  Bez `-l` przebieg obejmuje wszystkie apki.
-- Po każdej zmianie w tym katalogu: `./tests/offline.sh`.
+- The password of `secrets.yml` (Ansible Vault) is in `~/.config/ops-stack/vault-pass` (0600, outside the
+  repository). The SSH key `~/.ssh/id_ed25519_vps` has no passphrase. Operator's decision: a run asks for nothing.
+- The Cloudflare token (`ops-stack new-app DNS`) expires 2027-12-14; only `new-app.yml` needs it.
+- The Coolify token expires about 2027-01-13, the Grafana token `apps-vps-alloy` about 2027-12-14. When the first
+  expires, only the playbooks stop; when the second expires, the VPSes stop sending logs and metrics.
+- The Grafana stack may be shared with other monitoring. Apps have their own token, `job` values `vps` and `node`,
+  and the `Apps` folder. Keep them apart.
+- `-l <app>` picks the app. Names and addresses come from `terraform output -json apps` (through `inventory.sh`).
+  Without `-l` a run covers every app.
+- After every change in this directory: `./tests/offline.sh`.
 
-## Pliki
+## Files
 
-- `baseline.yml`: serwery, role `docker`, `alloy`, `backup`, `coolify_server` (w tej kolejności).
-- `new-app.yml`, rola `new_app`: działa na PC, przez API i `gh`. Przez SSH tylko czyta, czy baseline zainstalował
-  backup (`stat`, nic nie zmienia). Nazwy zasobów:
-  `specs/9-app-template/data-model.md`. Wymagania wobec apki: `APP_CONTRACT.md` w katalogu głównym.
-- `tests/new-app.sh` i `tests/fakes/`: testy `new-app.yml` na atrapach, uruchamiane przez `offline.sh` (ok. 3 min).
-- `tests/app-backup.sh`: test `app-backup` na prawdziwym Postgresie 18. Wymaga roota i Dockera, więc uruchamiać na VPS-ie
-  (opis w nagłówku). `offline.sh` go nie uruchamia.
-- `roles/backup/`: WAL-G, `app-backup`, skrypty dla kontenera bazy (`files/`), timery systemd, klucz publiczny GPG
-  (`files/backup-public.asc`). Kontrakt: `specs/4-postgres-backups/contracts/`.
-- `group_vars/all.yml`: przypięte wersje Dockera i Alloy (bez sekretów).
-- `../ops-stack.yml` (poza Gitem, wzór `ops-stack.example.yml`): ustawienia instalacji, czyli domena, właściciel na
-  GitHubie, adresy Grafana Cloud. Oba playbooki ładują go przez `vars_files`. Testy używają `tests/ops-stack.test.yml`.
-- `roles/alloy/templates/config.alloy.j2`: konfiguracja Alloy. `roles/alloy/tasks/delivery.yml`: dowód dostarczenia.
-- `secrets.yml`: zaszyfrowany Vault, poza Gitem; zmiany przez `ansible-vault edit`. Nie czytać i nie
-  odszyfrowywać. Nazwy pól: `secrets.example.yml`.
-- `pyproject.toml` i `uv.lock`: przypięte `ansible-core` i `ansible-lint`.
+- `baseline.yml`: servers, roles `docker`, `alloy`, `backup`, `coolify_server` (in this order).
+- `new-app.yml`, role `new_app`: runs on the `ops-stack` machine, through APIs and `gh`. Over SSH it only reads
+  whether the baseline installed the backup (`stat`, changes nothing). Resource names:
+  `specs/9-app-template/data-model.md`. What an app must provide: `APP_CONTRACT.md` in the repository root.
+- `tests/new-app.sh` and `tests/fakes/`: tests of `new-app.yml` against fake APIs, run by `offline.sh` (about 3 min).
+- `tests/app-backup.sh`: test of `app-backup` on a real PostgreSQL 18. Needs root and Docker, so run it on a VPS
+  (see its header). `offline.sh` does not run it.
+- `roles/backup/`: WAL-G, `app-backup`, scripts for the database container (`files/`), systemd timers, the public GPG
+  key (`files/backup-public.asc`). Contract: `specs/4-postgres-backups/contracts/`.
+- `group_vars/all.yml`: pinned versions of Docker and Alloy (no secrets).
+- `../ops-stack.yml` (outside Git, template `ops-stack.example.yml`): settings of the installation, i.e. the domain,
+  the GitHub owner and the Grafana Cloud endpoints. Both playbooks load it through `vars_files`. Tests use
+  `tests/ops-stack.test.yml`.
+- `roles/alloy/templates/config.alloy.j2`: Alloy configuration. `roles/alloy/tasks/delivery.yml`: proof of delivery.
+- `secrets.yml`: encrypted Vault, outside Git; change it with `ansible-vault edit`. Never read or decrypt it. Field
+  names: `secrets.example.yml`.
+- `pyproject.toml` and `uv.lock`: pinned `ansible-core` and `ansible-lint`.
 
-## Zasady i pułapki
+## Rules and pitfalls
 
-- Nazwa apki = nazwa hosta = etykieta `app` = nazwa serwera w Coolify. Zmiana nazwy to nowy serwer
-  w Coolify i nowa etykieta w Grafanie.
-- Coolify nie ma agenta na VPS. Łączy się kluczem SSH `coolify-app-servers` przez wpis serwera.
-  Rola wyszukuje wpis po nazwie, poprawia adres i klucz hosta, a duplikatu nie tworzy.
-- Odtworzony VPS pod tym samym IP ma nowy klucz hosta. Najpierw `ssh-keygen -R <ip>`, potem przebieg.
-  Nie wyłączać weryfikacji klucza hosta; rola sama ustawi go w Coolify.
-- Logi idą przez sterownik `journald` (`daemon.json`), a Alloy czyta tylko dziennik. Alloy nie dostaje
-  grupy `docker` ani roota, bo gniazdo Dockera to root.
-- Nazwa kontenera zmienia się przy każdym deployu, więc trafia do metadanych wpisu. Jako etykieta
-  dałaby nieskończoną liczbę strumieni.
-- Zmiana `daemon.json` restartuje Dockera. Tylko `live-restore: true` utrzymuje kontenery apki przy
-  tym restarcie. Nie usuwać go.
-- Metryki tylko serwera (`node`), bez osobnych metryk kontenerów: jedna apka na VPS, limit 1000 serii.
-- Wersje Dockera i Alloy zmienia się w `group_vars/all.yml`, potem przebieg. Nic nie aktualizuje się samo.
-- Preflight kończy przebieg dla wszystkich hostów (`any_errors_fatal`), zanim coś zmieni się na VPS.
-  Nieznana nazwa apki i brak Coolify kończą się przed zmianami.
-- Rola `alloy` kończy się dowodem dostarczenia: czeka na przyjęte próbki w lokalnym `/metrics` Alloy.
-  Zły token zatrzymuje przebieg zamiast po cichu gubić dane.
-- Logi trafiają do Grafany bez filtrowania. Uwaga na dane, których apka nie loguje celowo: błędy
-  Postgresa z wartościami wierszy, adresy IP w logach proxy.
-- Nie ustawiać `ANSIBLE_KEEP_REMOTE_FILES`: token Coolify zostałby w plikach tymczasowych.
-- Apki bez `network_mode: host`: miałyby dostęp do panelu Alloy na `127.0.0.1:12345`.
-- Dashboard `grafana/app-dashboard.json` importuje się ręcznie, raz. Działa na etykietach z
-  `specs/3-ansible-agent-baseline/contracts/telemetry-labels.md`. Zmiana etykiety wymaga zmiany dashboardu.
-- Coolify sam stawia na VPS kontener `coolify-sentinel` (wykresy w panelu) i nie ma na to wyłącznika;
-  usunięty wraca. Nie może dosięgnąć lokalnego panelu, więc tylko loguje błędy. Alloy odrzuca jego logi.
-- `new-app.yml` niczego nie usuwa i wszystko sprawdza przed pierwszym zapisem. Nowe sprawdzenie dodawać w
-  `preflight.yml`.
-- Superuser `postgres`: hasło losuje Coolify i nikt go nie zna (token bez `read:sensitive`). Ansible go nie ustawia.
-  Rola `app`: hasło losuje Ansible i zapisuje je w Coolify (`APP_DB_PASSWORD`, `DATABASE_URL`). Zmienia się tylko przed
-  pierwszym startem bazy, bo skrypt roli działa wtedy jeden raz.
-- Gdy `new-app.yml` zapisze nowy `DATABASE_URL` (nowa baza), wdraża aplikację ponownie: Coolify przekazuje zmienne
-  kontenerowi tylko przy deployu.
-- Bazę uruchamiać przez `POST /deploy`: `/databases/<uuid>/start` nie zapisuje `started_at` i polecenie nie
-  wiedziałoby, że baza już działała.
-- Nowa aplikacja w Coolify ma nowy sekret webhooka. Stary hook w GitHubie najpierw wyłączyć, inaczej każdy push
-  byłby po cichu odrzucany.
-- Atrapy opisują Coolify 4.7.10. Po aktualizacji Coolify sprawdzić je z nowym kodem źródłowym.
-- Backup, pułapki:
-  - `/opt/app-backup` jest `root:root 0700`. Kontener bazy widzi tylko `mount/`, jako `/opt/app-backup`. UID 999
-    (Postgres w kontenerze) nie może należeć do żadnego użytkownika hosta: rola `alloy` przenosi `alloy` na uid
-    `alloy_uid` (64990), bo pakiet bierze pierwszy wolny, zwykle 999. Ten sam uid pozwala czytać procesy kontenera.
-  - Dane w B2 mogą pochodzić od napastnika. `app-backup restore*` nigdy nie łączy klucza prywatnego z Postgresem ani
-    `pg_restore`, a odtworzona baza startuje z `--network none`. Nie zmieniać tego bez nowego przeglądu
-    bezpieczeństwa; `tests/app-backup.sh`, sekcja 9b, sprawdza wrogi zrzut i wrogą konfigurację.
-  - WAL-G przypięty do 3.0.9 (`group_vars/all.yml`, suma SHA-256). Od 3.0.10 kopia bazowa do B2 nie działa
-    ([wal-g#2874](https://github.com/wal-g/wal-g/issues/2874)). Nie podbijać bez sprawdzenia.
-  - Klucz B2 z VPS-a nigdy nie dostaje `deleteFiles` ani zmiany ustawień bucketa. `offline.sh` sprawdza, czy
-    `terraform/modules/app-backup/main.tf` nie ma uprawnienia z `delete`.
-  - Podmienia się pliki w `mount/`, nigdy katalogu: jest podpięty do działającej bazy. Zmiana `walg`, `archive-wal`
-    albo `walg.env` nie wymaga restartu bazy, bo skrypty czytane są przy każdym wywołaniu. `init-app-role.sh`
-    działa tylko przy pierwszym starcie bazy.
-  - Zmiana obrazu bazy (`new_app_postgres_image`) wymaga sprawdzenia WAL-G z nowym obrazem i `tests/app-backup.sh`
-    z `PG_IMAGE`.
-  - Baza założona przed backupami nie da się przerobić: nie ma mountu, a `postgres_conf` i skrypt roli działają tylko
-    przy pierwszym starcie. Preflight `new-app.yml` to odmawia.
-  - Ansible nie zna hasła superusera. `app-backup promote` bierze je ze zmiennych kontenera żywej bazy.
-  - Klucz B2 apki bierze `baseline.yml` z `terraform output -json backups`. Bez `terraform apply` przebieg się nie zacznie.
-  - Harmonogram działa na VPS (timer systemd), nigdy w Coolify: backup nie może zależeć od `ops-stack`.
+- App name = host name = `app` label = server name in Coolify. Renaming means a new server in Coolify and a new label
+  in Grafana.
+- Coolify has no agent on the VPS. It connects with the SSH key `coolify-app-servers` through the server entry. The
+  role finds the entry by name, fixes its address and host key, and never creates a duplicate.
+- A VPS rebuilt under the same IP has a new host key. Run `ssh-keygen -R <ip>` first, then the playbook. Do not turn
+  host key checking off; the role sets the key in Coolify itself.
+- Logs go through the `journald` driver (`daemon.json`), and Alloy reads only the journal. Alloy never gets the
+  `docker` group or root, because the Docker socket is root.
+- The container name changes on every deploy, so it goes into the entry's metadata. As a label it would create an
+  unbounded number of streams.
+- Changing `daemon.json` restarts Docker. Only `live-restore: true` keeps the app's containers through that restart.
+  Do not remove it.
+- Host metrics only (`node`), no per-container metrics: one app per VPS, a limit of 1000 series.
+- Docker and Alloy versions change in `group_vars/all.yml`, then a run. Nothing updates on its own.
+- The preflight stops the run for all hosts (`any_errors_fatal`) before anything changes on a VPS. An unknown app name
+  and a missing Coolify stop before any change.
+- The `alloy` role ends with a proof of delivery: it waits for accepted samples in Alloy's local `/metrics`. A wrong
+  token stops the run instead of silently losing data.
+- Logs reach Grafana unfiltered. Watch for data an app does not log on purpose: PostgreSQL errors with row values,
+  IP addresses in proxy logs.
+- Never set `ANSIBLE_KEEP_REMOTE_FILES`: the Coolify token would stay in temporary files.
+- Apps without `network_mode: host`: otherwise they could reach Alloy's panel on `127.0.0.1:12345`.
+- The dashboard `grafana/app-dashboard.json` is imported by hand, once. It works on the labels from
+  `specs/3-ansible-agent-baseline/contracts/telemetry-labels.md`. Changing a label means changing the dashboard.
+- Coolify itself starts a `coolify-sentinel` container on the VPS (charts in the panel) and has no switch for it;
+  deleted, it comes back. It cannot reach the Coolify panel, so it only logs errors. Alloy drops its logs.
+- `new-app.yml` deletes nothing and checks everything before its first write. Add new checks to `preflight.yml`.
+- Superuser `postgres`: its password is drawn by Coolify and nobody knows it (the token has no `read:sensitive`).
+  Ansible never sets it. Role `app`: its password is drawn by Ansible and stored in Coolify (`APP_DB_PASSWORD`,
+  `DATABASE_URL`). It changes only before the database's first start, because the role script runs once then.
+- When `new-app.yml` stores a new `DATABASE_URL` (a new database), it deploys the app again: Coolify hands variables
+  to the container only at deploy time.
+- Start the database through `POST /deploy`: `/databases/<uuid>/start` does not record `started_at`, and the playbook
+  would not know the database already ran.
+- A new application in Coolify has a new webhook secret. Disable the old hook on GitHub first, otherwise every push
+  would be rejected silently.
+- The fakes describe Coolify 4.7.10. After upgrading Coolify, check them against its new source code.
+- Backups, pitfalls:
+  - `/opt/app-backup` is `root:root 0700`. The database container sees only `mount/`, as `/opt/app-backup`. Uid 999
+    (Postgres inside the container) must not belong to any host user: the `alloy` role moves `alloy` to uid
+    `alloy_uid` (64990), because the package takes the first free one, often 999. The same uid can read the
+    container's processes.
+  - Data in B2 may come from an attacker. `app-backup restore*` never brings the private key together with Postgres
+    or `pg_restore`, and the restored database starts with `--network none`. Do not change that without a new
+    security review; `tests/app-backup.sh`, section 9b, checks a hostile dump and a hostile configuration.
+  - WAL-G is pinned to 3.0.9 (`group_vars/all.yml`, SHA-256). From 3.0.10 on, base backups to B2 fail
+    ([wal-g#2874](https://github.com/wal-g/wal-g/issues/2874)). Do not upgrade without testing.
+  - The VPS's B2 key never gets `deleteFiles` or bucket settings. `offline.sh` checks that
+    `terraform/modules/app-backup/main.tf` grants nothing with `delete`.
+  - Replace files in `mount/`, never the directory: it is mounted into the running database. Changing `walg`,
+    `archive-wal` or `walg.env` needs no database restart, because the scripts are read on every call.
+    `init-app-role.sh` runs only on the database's first start.
+  - Changing the database image (`new_app_postgres_image`) requires checking WAL-G with the new image and
+    `tests/app-backup.sh` with `PG_IMAGE`.
+  - A database created before backups cannot be converted: it has no mount, and `postgres_conf` and the role script
+    act only on the first start. The `new-app.yml` preflight refuses it.
+  - Ansible does not know the superuser password. `app-backup promote` takes it from the live container's variables.
+  - `baseline.yml` takes the app's B2 key from `terraform output -json backups`. Without `terraform apply` the run
+    does not start.
+  - The schedule runs on the VPS (systemd timer), never in Coolify: backups must not depend on `ops-stack`.

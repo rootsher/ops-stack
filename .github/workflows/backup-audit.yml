@@ -1,5 +1,5 @@
 # Checks every app backup bucket from outside: early hidden or overwritten files, changed retention rules, stale
-# backups (.github/scripts/backup_audit.py). Runs on GitHub, so it needs neither the app VPSes nor the operator's PC.
+# backups (.github/scripts/backup_audit.py). Runs on GitHub, so it needs neither the app VPSes nor the `ops-stack` machine.
 # A failed scheduled run is the alert: GitHub e-mails the owner. Hidden files can be recovered for 14 days.
 name: backup-audit
 
