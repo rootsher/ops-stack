@@ -247,3 +247,7 @@ Alongside that:
   outside the repository, private keys only in KeePassXC.
 - **Language:** code, commits, ADRs and this README in English; specs and operator docs (`SETUP.md`,
   `APP_CONTRACT.md`) in Polish.
+
+## License
+
+[MIT](LICENSE), Konrad Kowalski ([@rootsher](https://github.com/rootsher)).

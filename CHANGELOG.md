@@ -13,6 +13,7 @@ in `specs/<number>-*/`, decisions in [docs/adr/](docs/adr/).
   with committed templates. The backup audit takes the bucket prefix from a secret and shows buckets by hash in
   CI logs.
 - README and changelog in English, monthly costs in the README.
+- MIT license.
 - Directory notes are `NOTES.md`; editor and tool configuration directories are no longer tracked.
 - Everything except the specs in English: `SETUP.md`, `APP_CONTRACT.md` and the directory notes. Docs no longer
   assume where `ops-stack` runs.
