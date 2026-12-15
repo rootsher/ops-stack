@@ -25,7 +25,10 @@ listen_addresses = '*'
 archive_mode = on
 archive_timeout = 60
 archive_command = '/opt/app-backup/archive-wal "%p"'
+shared_preload_libraries = 'pg_stat_statements'
 ```
+
+Ostatnia linia od issue #7: `pg_stat_statements` dla monitoringu wolnych zapytań (rola `db_monitor`).
 
 ## Zasady
 

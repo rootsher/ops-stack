@@ -1,0 +1,66 @@
+name: coolify-proxy
+networks:
+  coolify:
+    external: true
+services:
+  traefik:
+    container_name: coolify-proxy
+    image: '{{ coolify_server_traefik_image }}'
+    restart: unless-stopped
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    networks:
+      - coolify
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+      - '8080:8080'
+      - '127.0.0.1:{{ traefik_metrics_port }}:{{ traefik_metrics_port }}'
+    healthcheck:
+      test: 'wget -qO- http://localhost:80/ping || exit 1'
+      interval: 4s
+      timeout: 2s
+      retries: 5
+    volumes:
+      - '/var/run/docker.sock:/var/run/docker.sock:ro'
+      - '/data/coolify/proxy/:/traefik'
+    command:
+      - '--ping=true'
+      - '--ping.entrypoint=http'
+      - '--api.dashboard=true'
+      - '--entrypoints.http.address=:80'
+      - '--entrypoints.https.address=:443'
+      - '--entrypoints.http.http.encodequerysemicolons=true'
+      - '--entryPoints.http.http2.maxConcurrentStreams=250'
+      - '--entrypoints.https.http.encodequerysemicolons=true'
+      - '--entryPoints.https.http2.maxConcurrentStreams=250'
+      - '--entrypoints.https.http3'
+      - '--providers.file.directory=/traefik/dynamic/'
+      - '--providers.file.watch=true'
+      - '--certificatesresolvers.letsencrypt.acme.httpchallenge=true'
+      - '--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=http'
+      - '--certificatesresolvers.letsencrypt.acme.storage=/traefik/acme.json'
+      - '--api.insecure=false'
+      - '--providers.docker=true'
+      - '--providers.docker.exposedbydefault=false'
+      - '--entrypoints.metrics.address=:{{ traefik_metrics_port }}'
+      - '--metrics.prometheus=true'
+      - '--metrics.prometheus.entrypoint=metrics'
+      - '--metrics.prometheus.buckets=0.025,0.05,0.1,0.25,0.5,1,2.5,5,10'
+      - '--accesslog=true'
+      - '--accesslog.format=json'
+      - '--accesslog.fields.defaultmode=keep'
+      - '--accesslog.fields.names.StartLocal=drop'
+      - '--accesslog.fields.names.ClientUsername=drop'
+      - '--accesslog.fields.names.ClientAddr=drop'
+      - '--accesslog.fields.names.ClientPort=drop'
+      - '--accesslog.fields.headers.defaultmode=drop'
+      - '--accesslog.fields.headers.names.CF-Connecting-IP=keep'
+      - '--accesslog.fields.headers.names.CF-IPCountry=keep'
+      - '--accesslog.fields.headers.names.User-Agent=keep'
+      - '--accesslog.fields.headers.names.Referer=keep'
+    labels:
+      - traefik.enable=false
+      - coolify.managed=true
+      - coolify.proxy=true

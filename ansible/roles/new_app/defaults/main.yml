@@ -9,6 +9,8 @@ new_app_webhook_url: "https://hooks.{{ domain }}/webhooks/source/github/events/m
 new_app_ready_url: "https://{{ new_app_domain }}/api/ready"
 new_app_panel_url: "{{ coolify_api_url | regex_replace('/api/v1$', '') }}"
 new_app_dns_comment: managed by ops-stack
+# Grafana Faro collector URL of this app (Frontend Observability > the app > its snippet), given with -e faro_url=...
+new_app_faro_url: "{{ faro_url | default('') }}"
 
 new_app_postgres_image: postgres:18.7-trixie
 # The superuser; its password is drawn by Coolify and never read. The app connects as new_app_db_role.
@@ -21,11 +23,13 @@ new_app_db_role: app
 new_app_backup_dir: /opt/app-backup/mount
 new_app_backup_mount: /opt/app-backup
 new_app_backup_files: [archive-wal, init-app-role.sh, walg.env]
+# pg_stat_statements is loaded at start for roles/db_monitor; everything else that role sets without a restart.
 new_app_postgres_conf: |
   listen_addresses = '*'
   archive_mode = on
   archive_timeout = 60
   archive_command = '{{ new_app_backup_mount }}/archive-wal "%p"'
+  shared_preload_libraries = 'pg_stat_statements'
 
 # Coolify waits start_period, then polls up to retries times every interval seconds. The window
 # (30 + 36 * 5 = 210 s) must cover the migrator's database retries (up to about 70 s) and the

@@ -29,6 +29,14 @@
         "regex": "/-logs$/"
       },
       {
+        "name": "traces",
+        "label": "Traces data",
+        "type": "datasource",
+        "query": "tempo",
+        "regex": "/-traces$/",
+        "hide": 0
+      },
+      {
         "name": "app",
         "label": "App",
         "type": "query",
@@ -60,6 +68,36 @@
         "label": "Search logs",
         "type": "textbox",
         "query": ""
+      },
+      {
+        "name": "app_url",
+        "label": "App address",
+        "type": "query",
+        "hide": 2,
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${metrics}"
+        },
+        "query": {
+          "query": "label_values(up{app=\"$app\",job=\"traefik\"}, app_url)",
+          "refId": "app_url"
+        },
+        "refresh": 2
+      },
+      {
+        "name": "app_repo",
+        "label": "App repository",
+        "type": "query",
+        "hide": 2,
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${metrics}"
+        },
+        "query": {
+          "query": "label_values(up{app=\"$app\",job=\"traefik\"}, app_repo)",
+          "refId": "app_repo"
+        },
+        "refresh": 2
       }
     ]
   },
@@ -233,7 +271,16 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "s"
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
         },
         "overrides": []
       },
@@ -490,6 +537,1440 @@
       ]
     },
     {
+      "id": 13,
+      "title": "Requests per second",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "area"
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(traefik_service_requests_total{app=\"$app\",job=\"traefik\"}[$__rate_interval]))",
+          "interval": "1m",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        }
+      ],
+      "description": "All requests that reached the app through Traefik (Cloudflare to the VPS)."
+    },
+    {
+      "id": 14,
+      "title": "5xx share",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 20,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.01
+              },
+              {
+                "color": "red",
+                "value": 0.05
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "area"
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(traefik_service_requests_total{app=\"$app\",job=\"traefik\",code=~\"5..\"}[$__rate_interval])) / sum(rate(traefik_service_requests_total{app=\"$app\",job=\"traefik\"}[$__rate_interval])) or vector(0)",
+          "interval": "1m",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "title": "4xx share",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 20,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "area"
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(traefik_service_requests_total{app=\"$app\",job=\"traefik\",code=~\"4..\"}[$__rate_interval])) / sum(rate(traefik_service_requests_total{app=\"$app\",job=\"traefik\"}[$__rate_interval])) or vector(0)",
+          "interval": "1m",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "title": "Latency p95",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 20,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.5
+              },
+              {
+                "color": "red",
+                "value": 2
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "area"
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(traefik_service_request_duration_seconds_bucket{app=\"$app\",job=\"traefik\"}[$__rate_interval])))",
+          "interval": "1m",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "title": "Requests by status",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "custom": {
+            "stacking": {
+              "mode": "normal"
+            },
+            "fillOpacity": 30
+          }
+        },
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "expr": "sum by (code) (rate(traefik_service_requests_total{app=\"$app\",job=\"traefik\"}[$__rate_interval]))",
+          "legendFormat": "{{code}}",
+          "interval": "1m",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "title": "Latency",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(traefik_service_request_duration_seconds_bucket{app=\"$app\",job=\"traefik\"}[$__rate_interval])))",
+          "legendFormat": "p50",
+          "interval": "1m",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(traefik_service_request_duration_seconds_bucket{app=\"$app\",job=\"traefik\"}[$__rate_interval])))",
+          "legendFormat": "p95",
+          "interval": "1m",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        },
+        {
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(traefik_service_request_duration_seconds_bucket{app=\"$app\",job=\"traefik\"}[$__rate_interval])))",
+          "legendFormat": "p99",
+          "interval": "1m",
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        }
+      ],
+      "description": "Estimated from histogram buckets (25 ms to 10 s)."
+    },
+    {
+      "id": 19,
+      "title": "Top paths",
+      "type": "table",
+      "datasource": {
+        "type": "loki",
+        "uid": "${logs}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 8,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Path"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Show these requests in the access log",
+                    "url": "/d/ops-stack-apps/apps?${__url_time_range}&var-app=${app}&var-metrics=${metrics}&var-logs=${logs}&var-search=${__data.fields[\"Path\"]}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Status"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Method"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Country"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Requests"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p95"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "sortBy": [
+          {
+            "displayName": "Requests",
+            "desc": true
+          }
+        ]
+      },
+      "targets": [
+        {
+          "expr": "topk(20, sum by (RequestMethod, RequestPath, DownstreamStatus) (count_over_time({app=\"$app\",job=\"vps\",source=\"container\"} | container=\"coolify-proxy\" | json | entryPointName=\"https\" [$__range])))",
+          "queryType": "instant",
+          "legendFormat": "",
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${logs}"
+          }
+        }
+      ],
+      "transformations": [
+        {
+          "id": "labelsToFields",
+          "options": {
+            "mode": "columns"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "RequestMethod": "Method",
+              "RequestPath": "Path",
+              "DownstreamStatus": "Status",
+              "Value #A": "Requests"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "title": "Slowest paths (p95)",
+      "type": "table",
+      "datasource": {
+        "type": "loki",
+        "uid": "${logs}"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 32,
+        "w": 8,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 3
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Path"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Show these requests in the access log",
+                    "url": "/d/ops-stack-apps/apps?${__url_time_range}&var-app=${app}&var-metrics=${metrics}&var-logs=${logs}&var-search=${__data.fields[\"Path\"]}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Status"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Method"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Country"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Requests"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p95"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "sortBy": [
+          {
+            "displayName": "p95",
+            "desc": true
+          }
+        ]
+      },
+      "targets": [
+        {
+          "expr": "topk(20, quantile_over_time(0.95, {app=\"$app\",job=\"vps\",source=\"container\"} | container=\"coolify-proxy\" | json | entryPointName=\"https\" | unwrap Duration [$__range]) by (RequestMethod, RequestPath)) / 1e9",
+          "queryType": "instant",
+          "legendFormat": "",
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${logs}"
+          }
+        }
+      ],
+      "transformations": [
+        {
+          "id": "labelsToFields",
+          "options": {
+            "mode": "columns"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "RequestMethod": "Method",
+              "RequestPath": "Path",
+              "Value #A": "p95"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "title": "Top clients",
+      "type": "table",
+      "datasource": {
+        "type": "loki",
+        "uid": "${logs}"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 32,
+        "w": 8,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "IP"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "Show requests from this address",
+                    "url": "/d/ops-stack-apps/apps?${__url_time_range}&var-app=${app}&var-metrics=${metrics}&var-logs=${logs}&var-search=${__data.fields[\"IP\"]}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Status"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Method"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Country"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Requests"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "p95"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 120
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "sortBy": [
+          {
+            "displayName": "Requests",
+            "desc": true
+          }
+        ]
+      },
+      "targets": [
+        {
+          "expr": "topk(20, sum by (request_Cf_Connecting_Ip, request_Cf_Ipcountry) (count_over_time({app=\"$app\",job=\"vps\",source=\"container\"} | container=\"coolify-proxy\" | json | entryPointName=\"https\" [$__range])))",
+          "queryType": "instant",
+          "legendFormat": "",
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${logs}"
+          }
+        }
+      ],
+      "description": "Client address from Cloudflare (CF-Connecting-IP) and its country.",
+      "transformations": [
+        {
+          "id": "labelsToFields",
+          "options": {
+            "mode": "columns"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "request_Cf_Connecting_Ip": "IP",
+              "request_Cf_Ipcountry": "Country",
+              "Value #A": "Requests"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "title": "Access log",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "${logs}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 41,
+        "w": 24,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true
+      },
+      "targets": [
+        {
+          "expr": "{app=\"$app\",job=\"vps\",source=\"container\"} | container=\"coolify-proxy\" | json | entryPointName=\"https\" |~ \"(?i)$search\" | line_format \"{{.DownstreamStatus}} {{.RequestMethod}} {{.RequestPath}} {{ divf .Duration 1000000 | printf \\\"%.1f\\\" }} ms {{.request_Cf_Connecting_Ip}} {{.request_Cf_Ipcountry}} {{.request_User_Agent}}\"",
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${logs}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 32,
+      "title": "Slowest requests (traces)",
+      "type": "table",
+      "datasource": {
+        "type": "tempo",
+        "uid": "${traces}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 51,
+        "w": 24,
+        "h": 10
+      },
+      "description": "Server requests of the app from OpenTelemetry, slowest first. Click a trace ID for the full trace with its database queries.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "sortBy": [
+          {
+            "displayName": "Duration",
+            "desc": true
+          }
+        ],
+        "cellHeight": "sm"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${traces}"
+          },
+          "queryType": "traceql",
+          "limit": 50,
+          "tableType": "traces",
+          "query": "{resource.service.name=\"$app\" && kind=server}"
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "title": "Database up",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 61,
+        "w": 4,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "down",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "up",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "background",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "expr": "max(pg_up{app=\"$app\",job=\"postgres\"})",
+          "interval": "1m",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        }
+      ],
+      "description": "The monitor role can connect. Down: the database is stopped, or app-db-monitor has not set it up yet."
+    },
+    {
+      "id": 24,
+      "title": "Connections",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 61,
+        "w": 5,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "area"
+      },
+      "targets": [
+        {
+          "expr": "sum(pg_stat_activity_count{app=\"$app\",job=\"postgres\"})",
+          "interval": "1m",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 25,
+      "title": "Database size",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 9,
+        "y": 61,
+        "w": 5,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "area"
+      },
+      "targets": [
+        {
+          "expr": "sum(pg_database_size_bytes{app=\"$app\",job=\"postgres\"})",
+          "interval": "1m",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 26,
+      "title": "Cache hit ratio",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 14,
+        "y": 61,
+        "w": 5,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 2,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.9
+              },
+              {
+                "color": "green",
+                "value": 0.99
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "area"
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(pg_stat_database_blks_hit{app=\"$app\",job=\"postgres\"}[$__rate_interval])) / (sum(rate(pg_stat_database_blks_hit{app=\"$app\",job=\"postgres\"}[$__rate_interval])) + sum(rate(pg_stat_database_blks_read{app=\"$app\",job=\"postgres\"}[$__rate_interval])))",
+          "interval": "1m",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        }
+      ],
+      "description": "Share of reads served from shared buffers. Under 99 % for long: the working set does not fit in memory."
+    },
+    {
+      "id": 27,
+      "title": "Deadlocks",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 19,
+        "y": 61,
+        "w": 5,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value",
+        "graphMode": "none"
+      },
+      "targets": [
+        {
+          "expr": "sum(increase(pg_stat_database_deadlocks{app=\"$app\",job=\"postgres\"}[$__range]))",
+          "interval": "1m",
+          "instant": true,
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        }
+      ],
+      "description": "In the selected time range."
+    },
+    {
+      "id": 28,
+      "title": "Transactions",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 65,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "expr": "sum(rate(pg_stat_database_xact_commit{app=\"$app\",job=\"postgres\"}[$__rate_interval]))",
+          "legendFormat": "commits",
+          "interval": "1m",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        },
+        {
+          "expr": "sum(rate(pg_stat_database_xact_rollback{app=\"$app\",job=\"postgres\"}[$__rate_interval]))",
+          "legendFormat": "rollbacks",
+          "interval": "1m",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        }
+      ]
+    },
+    {
+      "id": 29,
+      "title": "Connections by state",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 65,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {},
+      "targets": [
+        {
+          "expr": "sum by (state) (pg_stat_activity_count{app=\"$app\",job=\"postgres\"})",
+          "legendFormat": "{{state}}",
+          "interval": "1m",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        },
+        {
+          "expr": "max(pg_long_running_transactions_oldest_timestamp_seconds{app=\"$app\",job=\"postgres\"})",
+          "legendFormat": "oldest transaction (s)",
+          "interval": "1m",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        }
+      ],
+      "description": "Long transactions block vacuum and hold locks; the oldest one is shown in seconds."
+    },
+    {
+      "id": 30,
+      "title": "Top queries by total time",
+      "type": "table",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 73,
+        "w": 24,
+        "h": 10
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Total time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 3
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Mean time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 4
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Calls"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Rows"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Query"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 900
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "sortBy": [
+          {
+            "displayName": "Total time",
+            "desc": true
+          }
+        ],
+        "cellHeight": "sm"
+      },
+      "targets": [
+        {
+          "expr": "topk(15, sum by (queryid) (increase(pg_stat_statements_seconds_total{app=\"$app\",job=\"postgres\"}[$__range])))",
+          "instant": true,
+          "format": "table",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        },
+        {
+          "expr": "sum by (queryid) (increase(pg_stat_statements_calls_total{app=\"$app\",job=\"postgres\"}[$__range]))",
+          "instant": true,
+          "format": "table",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        },
+        {
+          "expr": "sum by (queryid) (increase(pg_stat_statements_seconds_total{app=\"$app\",job=\"postgres\"}[$__range])) / sum by (queryid) (increase(pg_stat_statements_calls_total{app=\"$app\",job=\"postgres\"}[$__range]))",
+          "instant": true,
+          "format": "table",
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        },
+        {
+          "expr": "sum by (queryid) (increase(pg_stat_statements_rows_total{app=\"$app\",job=\"postgres\"}[$__range]))",
+          "instant": true,
+          "format": "table",
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        },
+        {
+          "expr": "max by (queryid, query) (pg_stat_statements_query_id{app=\"$app\",job=\"postgres\"})",
+          "instant": true,
+          "format": "table",
+          "refId": "E",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        }
+      ],
+      "description": "From pg_stat_statements, in the selected time range. Query text keeps placeholders ($1), never values. The exporter and the superuser (backups) are left out.",
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "filterByValue",
+          "options": {
+            "type": "exclude",
+            "match": "any",
+            "filters": [
+              {
+                "fieldName": "Value #A",
+                "config": {
+                  "id": "isNull",
+                  "options": {}
+                }
+              },
+              {
+                "fieldName": "query",
+                "config": {
+                  "id": "isNull",
+                  "options": {}
+                }
+              },
+              {
+                "fieldName": "Value #B",
+                "config": {
+                  "id": "lowerOrEqual",
+                  "options": {
+                    "value": 0
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "queryid": true,
+              "Value #E": true
+            },
+            "indexByName": {
+              "query": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3,
+              "Value #D": 4
+            },
+            "renameByName": {
+              "query": "Query",
+              "Value #A": "Total time",
+              "Value #B": "Calls",
+              "Value #C": "Mean time",
+              "Value #D": "Rows"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 31,
+      "title": "Slow queries (over 500 ms)",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "${logs}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 83,
+        "w": 24,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true
+      },
+      "targets": [
+        {
+          "expr": "{app=\"$app\",job=\"vps\",source=\"container\"} |~ \"LOG:  duration: [0-9.]+ ms\"",
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${logs}"
+          }
+        }
+      ],
+      "description": "Every statement slower than 500 ms, from the PostgreSQL log. Parameter values are not logged."
+    },
+    {
       "id": 12,
       "title": "Backup",
       "type": "logs",
@@ -499,7 +1980,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 20,
+        "y": 91,
         "w": 24,
         "h": 5
       },
@@ -536,7 +2017,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 25,
+        "y": 96,
         "w": 24,
         "h": 5
       },
@@ -570,7 +2051,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 30,
+        "y": 101,
         "w": 24,
         "h": 14
       },
@@ -591,10 +2072,145 @@
             "type": "loki",
             "uid": "${logs}"
           },
-          "expr": "{app=\"$app\",job=\"vps\",source=~\"$source\"} |~ \"(?i)$search\"",
+          "expr": "{app=\"$app\",job=\"vps\",source=~\"$source\"} | container!=\"coolify-proxy\" |~ \"(?i)$search\"",
           "legendFormat": ""
         }
-      ]
+      ],
+      "description": "Everything from the journal except the proxy access log (see Access log)."
+    }
+  ],
+  "links": [
+    {
+      "title": "App",
+      "type": "link",
+      "url": "${app_url}",
+      "targetBlank": true,
+      "icon": "external link",
+      "tooltip": "The app on its fallback address",
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": false,
+      "tags": []
+    },
+    {
+      "title": "Readiness",
+      "type": "link",
+      "url": "${app_url}/api/ready",
+      "targetBlank": true,
+      "icon": "external link",
+      "tooltip": "200 when the app and its database answer",
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": false,
+      "tags": []
+    },
+    {
+      "title": "Repository",
+      "type": "link",
+      "url": "${app_repo}",
+      "targetBlank": true,
+      "icon": "doc",
+      "tooltip": "GitHub repository of the app",
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": false,
+      "tags": []
+    },
+    {
+      "title": "CI",
+      "type": "link",
+      "url": "${app_repo}/actions",
+      "targetBlank": true,
+      "icon": "dashboard",
+      "tooltip": "GitHub Actions runs of the app",
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": false,
+      "tags": []
+    },
+    {
+      "title": "Coolify",
+      "type": "link",
+      "url": "http://coolify.localhost:8000/projects",
+      "targetBlank": true,
+      "icon": "dashboard",
+      "tooltip": "Deploys and settings; only on the ops-stack machine",
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": false,
+      "tags": []
+    },
+    {
+      "title": "Explore logs",
+      "type": "link",
+      "url": "/explore?left={\"datasource\":\"${logs}\",\"queries\":[{\"refId\":\"A\",\"expr\":\"{app=\\\"${app}\\\",job=\\\"vps\\\"}\"}],\"range\":{\"from\":\"now-1h\",\"to\":\"now\"}}",
+      "targetBlank": true,
+      "icon": "info",
+      "tooltip": "Loki with this app selected",
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": false,
+      "tags": []
+    },
+    {
+      "title": "Explore traces",
+      "type": "link",
+      "url": "/explore?left={\"datasource\":\"${traces}\",\"queries\":[{\"refId\":\"A\",\"queryType\":\"traceql\",\"query\":\"{resource.service.name=\\\"${app}\\\"}\"}],\"range\":{\"from\":\"now-1h\",\"to\":\"now\"}}",
+      "targetBlank": true,
+      "icon": "info",
+      "tooltip": "Tempo with this app selected",
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": false,
+      "tags": []
+    },
+    {
+      "title": "Frontend",
+      "type": "link",
+      "url": "/a/grafana-kowalski-app/apps",
+      "targetBlank": true,
+      "icon": "info",
+      "tooltip": "Grafana Faro: browser errors, Web Vitals and sessions",
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": false,
+      "tags": []
+    },
+    {
+      "title": "Hetzner",
+      "type": "link",
+      "url": "https://console.hetzner.cloud/projects",
+      "targetBlank": true,
+      "icon": "cloud",
+      "tooltip": "Servers and firewalls",
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": false,
+      "tags": []
+    },
+    {
+      "title": "Backblaze B2",
+      "type": "link",
+      "url": "https://secure.backblaze.com/b2_buckets.htm",
+      "targetBlank": true,
+      "icon": "cloud",
+      "tooltip": "Backup buckets",
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": false,
+      "tags": []
+    },
+    {
+      "title": "Cloudflare",
+      "type": "link",
+      "url": "https://dash.cloudflare.com",
+      "targetBlank": true,
+      "icon": "cloud",
+      "tooltip": "DNS, proxy, WAF and the webhook tunnel",
+      "asDropdown": false,
+      "includeVars": false,
+      "keepTime": false,
+      "tags": []
     }
   ]
 }

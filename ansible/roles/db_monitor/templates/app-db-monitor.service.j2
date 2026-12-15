@@ -1,0 +1,7 @@
+[Unit]
+Description=Keep the app database ready for monitoring
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/app-db-monitor

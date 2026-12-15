@@ -13,6 +13,12 @@ docker_compose_version: 5.8.1-1~ubuntu.24.04~noble
 
 alloy_version: 1.22.1-1
 journald_max_use: 1G
+# Prometheus metrics of Traefik (the Coolify proxy), published on 127.0.0.1 only; the alloy role scrapes them.
+traefik_metrics_port: 8082
+# OTLP (traces) from the app container to Alloy: a fixed link-local address on a dummy interface of every VPS, so
+# app-template can carry it as a default. Not reachable from outside the host.
+alloy_otlp_address: 169.254.77.1
+alloy_otlp_port: 4318
 
 # Not secrets; take them from the Grafana Cloud stack details. The Prometheus values must be filled in.
 

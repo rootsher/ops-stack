@@ -1,0 +1,4 @@
+---
+# How often app-db-monitor checks the database; it also picks up a database created after baseline.yml and a new
+# container address after Coolify recreates the database.
+db_monitor_interval: 5min

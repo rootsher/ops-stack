@@ -22,6 +22,8 @@ the app.
 | Sessions | cookies with the `__Host-` prefix, without `Domain`; `Origin` is checked on state changes. All apps live under one domain, so to a browser they are one site |
 | Trusting the address | neither Cloudflare IPs nor `X-Forwarded-*` headers prove who the client is |
 | Logs | to stdout/stderr, without secrets or personal data: they reach Grafana unfiltered |
+| Telemetry (optional) | traces: OTLP over HTTP to `OTEL_EXPORTER_OTLP_ENDPOINT` (`http://169.254.77.1:4318`, Grafana Alloy on the VPS). Browser: Grafana Faro with the URL from `FARO_URL` at run time. HTTP traffic, logs and database metrics need nothing from the app |
+| URLs | no secrets or tokens in paths or query strings: the proxy access log keeps the full path |
 
 An app without a database fits too: it ignores `DATABASE_URL`, and `/api/ready` returns 200. An empty database is
 created anyway.

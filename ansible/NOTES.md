@@ -22,7 +22,8 @@ uv run ansible-playbook new-app.yml -l demo
   repository). The SSH key `~/.ssh/id_ed25519_vps` has no passphrase. Operator's decision: a run asks for nothing.
 - The Cloudflare token (`ops-stack new-app DNS`) expires 2027-12-14; only `new-app.yml` needs it.
 - The Coolify token expires about 2027-01-13, the Grafana token `apps-vps-alloy` about 2027-12-14. When the first
-  expires, only the playbooks stop; when the second expires, the VPSes stop sending logs and metrics.
+  expires, only the playbooks stop; when the second expires, the VPSes stop sending logs, metrics and traces. Its
+  access policy needs `metrics:write`, `logs:write` and `traces:write`.
 - The Grafana stack may be shared with other monitoring. Apps have their own token, `job` values `vps` and `node`,
   and the `Apps` folder. Keep them apart.
 - `-l <app>` picks the app. Names and addresses come from `terraform output -json apps` (through `inventory.sh`).
@@ -31,7 +32,7 @@ uv run ansible-playbook new-app.yml -l demo
 
 ## Files
 
-- `baseline.yml`: servers, roles `docker`, `alloy`, `backup`, `coolify_server` (in this order).
+- `baseline.yml`: servers, roles `docker`, `alloy`, `backup`, `db_monitor`, `coolify_server` (in this order).
 - `new-app.yml`, role `new_app`: runs on the `ops-stack` machine, through APIs and `gh`. Over SSH it only reads
   whether the baseline installed the backup (`stat`, changes nothing). Resource names:
   `specs/9-app-template/data-model.md`. What an app must provide: `APP_CONTRACT.md` in the repository root.
@@ -44,7 +45,11 @@ uv run ansible-playbook new-app.yml -l demo
 - `../ops-stack.yml` (outside Git, template `ops-stack.example.yml`): settings of the installation, i.e. the domain,
   the GitHub owner and the Grafana Cloud endpoints. Both playbooks load it through `vars_files`. Tests use
   `tests/ops-stack.test.yml`.
-- `roles/alloy/templates/config.alloy.j2`: Alloy configuration. `roles/alloy/tasks/delivery.yml`: proof of delivery.
+- `roles/alloy/templates/config.alloy.j2`: Alloy configuration (node, Traefik and PostgreSQL metrics, the journal,
+  traces). `roles/alloy/tasks/delivery.yml`: proof of delivery.
+- `roles/db_monitor/`: `app-db-monitor` and its timer (every 5 minutes) prepare the app database for monitoring: slow
+  query log (500 ms, no parameter values), `pg_stat_statements` in the schema `monitoring`, the read-only role
+  `monitor` (`pg_monitor`) and Alloy's address file `/etc/alloy/postgres-dsn`. Password in `/etc/app-db-monitor/`.
 - `secrets.yml`: encrypted Vault, outside Git; change it with `ansible-vault edit`. Never read or decrypt it. Field
   names: `secrets.example.yml`.
 - `pyproject.toml` and `uv.lock`: pinned `ansible-core` and `ansible-lint`.
@@ -63,17 +68,36 @@ uv run ansible-playbook new-app.yml -l demo
   unbounded number of streams.
 - Changing `daemon.json` restarts Docker. Only `live-restore: true` keeps the app's containers through that restart.
   Do not remove it.
-- Host metrics only (`node`), no per-container metrics: one app per VPS, a limit of 1000 series.
+- Metrics: host (`node`), the proxy (`traefik`) and PostgreSQL (`postgres`), no per-container metrics: one app per
+  VPS, a limit of 1000 series (about 470 on `demo`). `pg_stat_statements` reports only the 20 statements with the most
+  time, and none of the `monitor` and `postgres` roles.
+- Traces: Alloy receives OTLP over HTTP on `169.254.77.1:4318`, an address on the dummy interface `otlp0`
+  (`alloy_otlp_address`), and forwards to the Grafana Cloud OTLP gateway. App containers reach it through their
+  network's gateway; it is not reachable from outside the host. `app-template` carries the address in its
+  `Dockerfile`. Alloy sets `service.name` to the app name, whatever the app sends.
+- `pg_stat_statements` must be loaded at server start. New databases get it from `new_app_postgres_conf`; for an
+  older one `baseline.yml` restarts the database container once (`app-db-monitor restart`, under the app-backup
+  lock). The extension lives in the schema `monitoring`, owned by `postgres`: `public` belongs to the app role.
+- Statements the app sends with literal values (not `$1`) appear with those values in the slow query log and in
+  `pg_stat_statements`' text only as placeholders. Drizzle and `pg` send parameters, so only `$1` is logged.
+- Faro (browser telemetry) goes from the browser straight to Grafana Cloud. `new-app.yml -e faro_url=...` stores
+  `FARO_URL` and `FARO_APP_NAME` in Coolify once; the Frontend app itself is created by hand (SETUP.md).
 - Docker and Alloy versions change in `group_vars/all.yml`, then a run. Nothing updates on its own.
 - The preflight stops the run for all hosts (`any_errors_fatal`) before anything changes on a VPS. An unknown app name
   and a missing Coolify stop before any change.
 - The `alloy` role ends with a proof of delivery: it waits for accepted samples in Alloy's local `/metrics`. A wrong
   token stops the run instead of silently losing data.
-- Logs reach Grafana unfiltered. Watch for data an app does not log on purpose: PostgreSQL errors with row values,
-  IP addresses in proxy logs.
+- Logs reach Grafana unfiltered. Watch for data an app does not log on purpose: PostgreSQL errors with row values.
+  The proxy access log holds client IP addresses and full request paths on purpose (ADR-0015).
+- The proxy (Traefik) compose file is `roles/coolify_server/templates/proxy-compose.yml.j2`: Coolify's default plus
+  metrics on `127.0.0.1:8082` and a JSON access log. The role stores it through the Coolify API and restarts the proxy
+  only when the file on the VPS differs (a few seconds of failed requests). Never edit the file on the VPS: Coolify
+  rewrites it from its database. After upgrading Coolify, compare the template with its new default
+  (`generateDefaultProxyConfiguration`) and the Traefik image.
 - Never set `ANSIBLE_KEEP_REMOTE_FILES`: the Coolify token would stay in temporary files.
 - Apps without `network_mode: host`: otherwise they could reach Alloy's panel on `127.0.0.1:12345`.
-- The dashboard `grafana/app-dashboard.json` is imported by hand, once. It works on the labels from
+- The dashboard `grafana/app-dashboard.json` is imported by hand (Dashboards > New > Import, overwrite) after every
+  change. It works on the labels from
   `specs/3-ansible-agent-baseline/contracts/telemetry-labels.md`. Changing a label means changing the dashboard.
 - Coolify itself starts a `coolify-sentinel` container on the VPS (charts in the panel) and has no switch for it;
   deleted, it comes back. It cannot reach the Coolify panel, so it only logs errors. Alloy drops its logs.

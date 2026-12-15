@@ -165,8 +165,12 @@ def walk(o):
                 bad.append(f'loki query without job="vps": {expr}')
             allowed = {"app", "job", "instance", "source", "level"}
             if kind == "prometheus":
-                allowed |= {"mode", "mountpoint"}
-            for m in re.finditer(r'([A-Za-z_][A-Za-z0-9_]*)\s*(=~|!~|!=|=)\s*"', expr):
+                allowed |= {"mode", "mountpoint", "code"}
+                scope = expr
+            else:
+                # Labels are only in the stream selector; filters after it work on entry metadata or parsed fields.
+                scope = " ".join(re.findall(r'(?<![{])\{([^{}]*)\}(?![}])', expr))
+            for m in re.finditer(r'([A-Za-z_][A-Za-z0-9_]*)\s*(=~|!~|!=|=)\s*"', scope):
                 if m.group(1) not in allowed:
                     bad.append(f"label {m.group(1)} outside the contract: {expr}")
             if kind not in ("prometheus", "loki"):

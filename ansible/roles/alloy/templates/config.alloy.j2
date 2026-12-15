@@ -51,6 +51,101 @@ prometheus.scrape "node" {
 	forward_to      = [prometheus.remote_write.cloud.receiver]
 }
 
+// ---- Metrics: Traefik (the Coolify proxy), published on 127.0.0.1 by the coolify_server role ----
+// Before the proxy runs (a new VPS) the scrape fails and only up=0 is sent.
+
+prometheus.scrape "traefik" {
+	targets = [{
+		__address__ = "127.0.0.1:{{ traefik_metrics_port }}",
+		job         = "traefik",
+		instance    = {{ app_name | to_json }},
+		app         = {{ app_name | to_json }},
+		// Constant per app, so no extra series: the dashboard links to the app and its repository from them.
+		app_url     = {{ ("https://" ~ app_name ~ "-app." ~ domain) | to_json }},
+		app_repo    = {{ ("https://github.com/" ~ github_owner ~ "/app-" ~ app_name) | to_json }},
+	}]
+	job_name        = "traefik"
+	scrape_interval = {{ alloy_scrape_interval | to_json }}
+	forward_to      = [prometheus.relabel.traefik.receiver]
+}
+
+// Only request, latency and connection metrics: Go runtime and process metrics would cost series for nothing.
+prometheus.relabel "traefik" {
+	forward_to = [prometheus.remote_write.cloud.receiver]
+
+	rule {
+		source_labels = ["__name__"]
+		regex         = "up|traefik_(entrypoint|service)_(requests_total|request_duration_seconds_(bucket|sum|count)|requests_bytes_total|responses_bytes_total)|traefik_open_connections"
+		action        = "keep"
+	}
+}
+
+// ---- Metrics: PostgreSQL, through the read-only role `monitor` (roles/db_monitor) ----
+// The address file holds the container's current IP; Alloy rereads it when app-db-monitor rewrites it.
+
+local.file "postgres_dsn" {
+	filename  = "/etc/alloy/postgres-dsn"
+	is_secret = true
+}
+
+prometheus.exporter.postgres "app" {
+	data_source_names        = [local.file.postgres_dsn.content]
+	disable_settings_metrics = true
+	enabled_collectors       = ["database", "locks", "long_running_transactions", "stat_database", "stat_statements"]
+
+	// The app's 20 statements with the most total time, text cut to 200 characters. pg_stat_statements keeps
+	// placeholders ($1) instead of values. The exporter's own and the superuser's (backups) statements are left out.
+	stat_statements {
+		exclude_users = ["monitor", "postgres"]
+		include_query = true
+		query_length  = 200
+		limit         = 20
+	}
+}
+
+discovery.relabel "postgres" {
+	targets = prometheus.exporter.postgres.app.targets
+
+	rule {
+		target_label = "job"
+		replacement  = "postgres"
+	}
+
+	rule {
+		target_label = "instance"
+		replacement  = {{ app_name | to_json }}
+	}
+
+	rule {
+		target_label = "app"
+		replacement  = {{ app_name | to_json }}
+	}
+}
+
+prometheus.scrape "postgres" {
+	targets         = discovery.relabel.postgres.output
+	job_name        = "postgres"
+	scrape_interval = {{ alloy_scrape_interval | to_json }}
+	forward_to      = [prometheus.relabel.postgres.receiver]
+}
+
+// Per-database series only for the app's database; the system databases would double the count for nothing.
+prometheus.relabel "postgres" {
+	forward_to = [prometheus.remote_write.cloud.receiver]
+
+	rule {
+		source_labels = ["datname"]
+		regex         = "postgres|template0|template1"
+		action        = "drop"
+	}
+
+	rule {
+		source_labels = ["__name__"]
+		regex         = "pg_stat_statements_(block_read|block_write)_seconds_total|pg_stat_database_(blk_read_time|blk_write_time|conflicts.*|active_time_seconds_total|idle_in_transaction_time_seconds_total|session_time_seconds_total|sessions_.*)"
+		action        = "drop"
+	}
+}
+
 prometheus.remote_write "cloud" {
 	endpoint {
 		url = {{ grafana_cloud_prometheus_url | to_json }}
@@ -144,5 +239,54 @@ loki.write "cloud" {
 			username = {{ grafana_cloud_loki_user | to_json }}
 			password = local.file.token.content
 		}
+	}
+}
+
+// ---- Traces: OTLP over HTTP from the app container to Grafana Cloud (Tempo) ----
+// Listens only on the dummy interface otlp0; the app reaches it through its Docker network's gateway.
+
+otelcol.receiver.otlp "app" {
+	http {
+		endpoint = "{{ alloy_otlp_address }}:{{ alloy_otlp_port }}"
+	}
+
+	output {
+		traces = [otelcol.processor.transform.app.input]
+	}
+}
+
+// service.name is the app's name, whatever the app sets: it is the app label of traces.
+otelcol.processor.transform "app" {
+	error_mode = "ignore"
+
+	trace_statements {
+		context    = "resource"
+		statements = [
+			`set(attributes["service.name"], {{ app_name | to_json }})`,
+			`set(attributes["service.namespace"], "apps")`,
+			`set(attributes["deployment.environment.name"], "production")`,
+		]
+	}
+
+	output {
+		traces = [otelcol.processor.batch.app.input]
+	}
+}
+
+otelcol.processor.batch "app" {
+	output {
+		traces = [otelcol.exporter.otlphttp.cloud.input]
+	}
+}
+
+otelcol.auth.basic "cloud" {
+	username = {{ grafana_cloud_otlp_user | to_json }}
+	password = local.file.token.content
+}
+
+otelcol.exporter.otlphttp "cloud" {
+	client {
+		endpoint = {{ grafana_cloud_otlp_url | to_json }}
+		auth     = otelcol.auth.basic.cloud.handler
 	}
 }

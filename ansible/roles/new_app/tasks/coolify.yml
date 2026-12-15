@@ -283,6 +283,29 @@
         new_app_db_password: ""
       no_log: true
 
+# ---- Grafana Faro (optional): the browser sends errors and Web Vitals to this collector ----
+# Only with -e faro_url=...; never changed once stored, so a finished app needs no write. Takes effect on the next deploy.
+- name: Coolify | Faro variables (runtime only)
+  ansible.builtin.include_tasks: coolify_api.yml
+  vars:
+    coolify_server_call:
+      method: POST
+      path: "/applications/{{ new_app_app_uuid }}/envs"
+      write: true
+      expect: [200, 201]
+      body:
+        key: "{{ new_app_faro_var.key }}"
+        value: "{{ new_app_faro_var.value }}"
+        is_literal: true
+        is_runtime: true
+        is_buildtime: false
+        is_shown_once: false
+  loop: "{{ {'FARO_URL': new_app_faro_url, 'FARO_APP_NAME': app_name} | dict2items | rejectattr('key', 'in', new_app_env_keys) | list }}"
+  loop_control:
+    loop_var: new_app_faro_var
+    label: "{{ new_app_faro_var.key }}"
+  when: new_app_faro_url | length > 0
+
 # ---- start the database, only now that DATABASE_URL is stored ----
 # /deploy and not /databases/<uuid>/start: only /deploy records started_at, which the check above needs.
 - name: Coolify | start the database

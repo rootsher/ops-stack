@@ -83,8 +83,10 @@ restore: see [Restoring an app database](#restoring-an-app-database).
    `~/.cloudflared/cert.pem` **and** the token `Cloudflare Tunnel API Token...` in Cloudflare -> My Profile ->
    API Tokens. The login creates it on its own, it has broad rights, and the running tunnel does not use it.
 4. **Cloudflare, by hand:** set SSL/TLS of the zone to "Full (strict)" and create the DNS token (table below).
-5. **Grafana Cloud, by hand:** the token in `ansible/secrets.yml`, the endpoints and user ids in `ops-stack.yml`
-   ([#3, step 2](specs/3-ansible-agent-baseline/quickstart.md)), import `grafana/app-dashboard.json`.
+5. **Grafana Cloud, by hand:** an access policy with `metrics:write`, `logs:write` and `traces:write` and its token in
+   `ansible/secrets.yml`; the Prometheus, Loki and OTLP endpoints and user ids in `ops-stack.yml` (OTLP: Connections >
+   OpenTelemetry, the user is the stack id) ([#3, step 2](specs/3-ansible-agent-baseline/quickstart.md)); import
+   `grafana/app-dashboard.json` (Dashboards > New > Import, again after every change of the file).
 6. **Ansible secrets** ([#3, step 2](specs/3-ansible-agent-baseline/quickstart.md)): the key
    `~/.ssh/id_ed25519_vps`, the Vault password and `ansible/secrets.yml`. Field names: `ansible/secrets.example.yml`.
 7. **GitHub, once:** mark the `app-template` repository as a template and allow access to the shared CI:
@@ -128,6 +130,10 @@ restore: see [Restoring an app database](#restoring-an-app-database).
     uv run ansible-playbook baseline.yml -l <name>
     uv run ansible-playbook new-app.yml -l <name>
     ```
+
+    Browser telemetry (Faro), optional, by hand: Grafana > Frontend > Create new, name `<name>`, allowed origin
+    `https://<name>-app.<domain>`, session replay off. Copy the `url` from the snippet it shows, then
+    `uv run ansible-playbook new-app.yml -l <name> -e faro_url=<url>`. The app sends from its next deploy.
 
     An interrupted run can simply be repeated. If it was killed half-way, remove the key from memory:
     `rm -rf /dev/shm/new-app-*`.
@@ -246,7 +252,7 @@ files after 14 days, so **you have 14 days to bring them back**. The order matte
 |---|---|---|---|---|
 | Coolify API | `read`, `write`, `deploy` | `ansible/secrets.yml` | about 2027-01-13 | the playbooks stop working |
 | Cloudflare `ops-stack new-app DNS` | `Zone > DNS > Edit`, the installation's zone only | `ansible/secrets.yml` | 2027-12-14 | `new-app.yml` stops working |
-| Grafana `apps-vps-alloy` | `metrics:write`, `logs:write` | `ansible/secrets.yml` and the VPSes | about 2027-12-14 | the VPSes stop sending logs and metrics |
+| Grafana `apps-vps-alloy` | `metrics:write`, `logs:write`, `traces:write` | `ansible/secrets.yml` and the VPSes | about 2027-12-14 | the VPSes stop sending logs, metrics and traces |
 | Hetzner API | Read & Write | `terraform/terraform.tfvars` | as set in the panel | Terraform stops working |
 | B2 `terraform-admin` | all buckets, `Read and Write` | `terraform/terraform.tfvars` | never | Terraform stops working; never on a VPS |
 | B2 `terraform-state` | `<prefix>-terraform-state` only: list, read, write (no delete) | `~/.config/ops-stack/b2-credentials` | never | `terraform` and `inventory.sh` stop working |

@@ -53,6 +53,54 @@
   no_log: true
   notify: Restart Alloy
 
+# The db_monitor role writes the real address once a database runs. Until then the exporter reports pg_up=0.
+- name: Alloy | database address, placeholder until a database runs
+  ansible.builtin.copy:
+    content: "postgresql://monitor@127.0.0.1:1/postgres?sslmode=disable"
+    dest: /etc/alloy/postgres-dsn
+    owner: root
+    group: alloy
+    mode: "0640"
+    force: false
+
+# Apps send traces to this address (group_vars: alloy_otlp_address). A dummy interface exists from boot on, before
+# Alloy starts, and does not depend on Docker or Coolify networks.
+- name: Alloy | dummy interface for the OTLP receiver
+  ansible.builtin.copy:
+    content: "{{ item.content }}"
+    dest: "/etc/systemd/network/{{ item.name }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - name: 50-otlp0.netdev
+      content: |
+        [NetDev]
+        Name=otlp0
+        Kind=dummy
+    - name: 50-otlp0.network
+      content: |
+        [Match]
+        Name=otlp0
+
+        [Network]
+        Address={{ alloy_otlp_address }}/32
+        ConfigureWithoutCarrier=yes
+  loop_control:
+    label: "{{ item.name }}"
+  notify: Reload networkd
+
+- name: Alloy | create the interface now
+  ansible.builtin.meta: flush_handlers
+
+- name: Alloy | wait for the OTLP address
+  ansible.builtin.command: ip -4 -o addr show dev otlp0
+  register: alloy_otlp_addr
+  changed_when: false
+  until: alloy_otlp_address in alloy_otlp_addr.stdout
+  retries: 10
+  delay: 1
+
 - name: Alloy | service arguments (HTTP on 127.0.0.1 only, no usage reporting)
   ansible.builtin.lineinfile:
     path: /etc/default/alloy

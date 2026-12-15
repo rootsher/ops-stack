@@ -23,6 +23,8 @@
         - grafana_cloud_loki_user
         - grafana_cloud_prometheus_url
         - grafana_cloud_prometheus_user
+        - grafana_cloud_otlp_url
+        - grafana_cloud_otlp_user
       loop_control:
         label: "{{ item }}"
 
@@ -168,4 +170,5 @@
     - docker
     - alloy
     - backup
+    - db_monitor
     - coolify_server

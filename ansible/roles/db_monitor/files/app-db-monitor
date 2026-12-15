@@ -1,0 +1,111 @@
+#!/bin/bash
+# Keeps the app database ready for monitoring: slow query log, pg_stat_statements, a read-only `monitor` role and the
+# address Alloy connects to. Idempotent and quiet when nothing changes. Run by app-db-monitor.timer and baseline.yml.
+# Prints "restart-needed" when pg_stat_statements is configured but not loaded yet. Only `app-db-monitor restart`
+# restarts the database, under the app-backup lock so that no backup is cut off.
+set -euo pipefail
+
+mount=${APP_BACKUP_HOME:-/opt/app-backup}/mount
+state=/etc/app-db-monitor
+dsn_file=/etc/alloy/postgres-dsn
+# Every superuser session: nothing it runs is logged with its text, no login event triggers.
+su_opts='-c client_min_messages=warning -c log_min_duration_statement=-1 -c log_min_error_statement=panic -c log_statement=none -c event_triggers=off -c search_path=pg_catalog'
+
+die() { echo "app-db-monitor: $*" >&2; exit 1; }
+
+# The database is the one container with the Coolify label and the backup mount (same rule as app-backup).
+db=""
+for c in $(docker ps -aq --filter label=coolify.type=database); do
+  if [[ $(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/opt/app-backup"}}{{.Source}}{{end}}{{end}}' "$c") == "$mount" ]]; then
+    [[ -z $db ]] || die "more than one database container"
+    db=$c
+  fi
+done
+[[ -n $db ]] || exit 0
+[[ $(docker inspect -f '{{.State.Running}}' "$db") == true ]] || exit 0
+
+if [[ ${1:-} == restart ]]; then
+  exec 9>"${APP_BACKUP_HOME:-/opt/app-backup}/lock"
+  flock -w 600 9 || die "app-backup is busy; try again later"
+  docker restart -t 60 "$db" >/dev/null
+  exit 0
+fi
+[[ -z ${1:-} ]] || die "usage: app-db-monitor [restart]"
+
+sql() { docker exec -i -u postgres -e PGOPTIONS="$su_opts" "$@"; }
+q() { sql "$db" psql -XAtq -v ON_ERROR_STOP=1 -U postgres -d postgres -c "$1"; }
+dbname=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$db" | sed -n 's/^POSTGRES_DB=//p')
+dbname=${dbname:-postgres}
+
+# ---- settings (postgresql.auto.conf in the data volume; reloaded, never restarted) ----
+declare -A want=(
+  [log_min_duration_statement]=500
+  [log_parameter_max_length]=0
+  [log_parameter_max_length_on_error]=0
+  [log_lock_waits]=on
+  [track_io_timing]=on
+)
+changed=0
+for k in "${!want[@]}"; do
+  [[ $(q "select setting from pg_settings where name = '$k'") == "${want[$k]}" ]] && continue
+  q "alter system set $k = '${want[$k]}'" >/dev/null
+  changed=1
+done
+[[ $changed == 0 ]] || q "select pg_reload_conf()" >/dev/null
+
+loaded=$(q "select current_setting('shared_preload_libraries') ~ '(^|[ ,])pg_stat_statements($|[ ,])'")
+if [[ $loaded != t ]]; then
+  pending=$(q "select count(*) from pg_file_settings where name = 'shared_preload_libraries' and setting ~ 'pg_stat_statements'")
+  if [[ $pending == 0 ]]; then
+    libs=$(q "select current_setting('shared_preload_libraries')")
+    q "alter system set shared_preload_libraries = '${libs:+$libs,}pg_stat_statements'" >/dev/null
+  fi
+  echo "restart-needed"
+fi
+
+# ---- role ----
+install -d -m 0700 -o root -g root "$state"
+new_pw=0
+if [[ ! -s $state/password ]]; then
+  (umask 077; tr -dc 'A-Za-z0-9' </dev/urandom | head -c 40 >"$state/password")
+  new_pw=1
+fi
+role_ok=$(q "select count(*) from pg_roles where rolname = 'monitor' and 'search_path=monitoring, pg_catalog' = any(rolconfig)")
+if [[ $role_ok == 0 || $new_pw == 1 ]]; then
+  # The password never appears in a command line or a statement log: psql reads it from the environment.
+  MONITOR_PW=$(<"$state/password") sql -e MONITOR_PW "$db" psql -XAtq -v ON_ERROR_STOP=1 -U postgres -d postgres <<'SQL'
+\getenv pw MONITOR_PW
+select format('create role monitor login nosuperuser nocreatedb nocreaterole noreplication nobypassrls connection limit 3 password %L', :'pw')
+  where not exists (select from pg_roles where rolname = 'monitor') \gexec
+alter role monitor with password :'pw';
+grant pg_monitor to monitor;
+alter role monitor set search_path = monitoring, pg_catalog;
+SQL
+  echo "role monitor set"
+fi
+
+# ---- extension ----
+# In its own schema owned by postgres: public belongs to the app role, which must not place objects in the path of a
+# superuser running the extension script.
+qa() { sql "$db" psql -XAtq -v ON_ERROR_STOP=1 -U postgres -d "$dbname" -c "$1"; }
+if [[ $loaded == t && $(qa "select count(*) from pg_extension where extname = 'pg_stat_statements'") == 0 ]]; then
+  qa "create schema if not exists monitoring authorization postgres" >/dev/null
+  qa "create extension pg_stat_statements schema monitoring" >/dev/null
+  echo "pg_stat_statements created"
+fi
+if [[ $loaded == t && $(qa "select has_schema_privilege('monitor', 'monitoring', 'usage')") != t ]]; then
+  qa "grant usage on schema monitoring to monitor" >/dev/null
+  echo "monitoring schema granted"
+fi
+
+# ---- address for Alloy: the container's IP changes when Coolify recreates it ----
+ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$db" | awk '{print $1}')
+[[ -n $ip ]] || die "the database container has no IP address"
+want_dsn="postgresql://monitor:$(<"$state/password")@$ip:5432/$dbname?sslmode=disable"
+if [[ ! -f $dsn_file || $(<"$dsn_file") != "$want_dsn" ]]; then
+  tmp=$(mktemp "$dsn_file.XXXXXX")
+  printf '%s' "$want_dsn" >"$tmp"
+  chown root:alloy "$tmp"
+  chmod 0640 "$tmp"
+  mv -f "$tmp" "$dsn_file"
+fi

@@ -6,6 +6,21 @@ in `specs/<number>-*/`, decisions in [docs/adr/](docs/adr/).
 
 ## [Unreleased]
 
+### Added
+
+- HTTP traffic on the dashboard: request rate, 4xx and 5xx share, latency percentiles, top and slowest paths, top
+  client addresses with country, and an access log panel. Traefik on every VPS exposes Prometheus metrics on
+  `127.0.0.1` and writes a JSON access log; `baseline.yml` sets this through the Coolify API
+  ([ADR-0015](docs/adr/0015-proxy-metrics-and-access-logs.md)).
+- PostgreSQL on the dashboard: availability, connections, size, cache hit ratio, deadlocks, transactions, the most
+  expensive statements (`pg_stat_statements`) and every statement over 500 ms. `app-db-monitor` prepares each app
+  database ([ADR-0017](docs/adr/0017-postgres-monitoring.md)).
+- Traces: apps from `app-template` send OpenTelemetry spans to Alloy on their VPS, which forwards them to Grafana
+  Cloud (Tempo); the dashboard lists the slowest requests. Grafana Faro in the browser when `new-app.yml` gets
+  `-e faro_url=...` ([ADR-0016](docs/adr/0016-traces-and-browser-telemetry.md)).
+- Dashboard links to the app, its repository, CI, Coolify, Tempo, Frontend Observability and the providers; paths
+  and client addresses in the tables open the matching access log entries.
+
 ### Changed
 
 - Everything specific to an installation (domain, GitHub owner, Grafana Cloud endpoints, bucket names) moved out of

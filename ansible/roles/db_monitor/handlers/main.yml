@@ -1,0 +1,4 @@
+---
+- name: Reload systemd (db_monitor)
+  ansible.builtin.systemd_service:
+    daemon_reload: true
