@@ -318,7 +318,7 @@ MIT, see [`LICENSE`](LICENSE).
 ## Decisions and reasoning
 
 [`docs/adr/`](docs/adr/) (one record per decision), [`specs/`](specs/) (spec, plan, research and live results of every
-change, in Polish).
+change).
 
 ## Contributing
 
