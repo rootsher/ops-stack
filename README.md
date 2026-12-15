@@ -216,6 +216,7 @@ Day to day:
 ├── SETUP.md               rebuild everything from zero
 ├── APP_CONTRACT.md        what an app must provide
 ├── CHANGELOG.md           history of changes
+├── CONTRIBUTING.md        how to change this repository
 └── LICENSE                MIT
 ```
 
@@ -256,6 +257,15 @@ Alongside that:
 ## License
 
 MIT, see [`LICENSE`](LICENSE).
+
+## Decisions and reasoning
+
+[`docs/adr/`](docs/adr/) (one record per decision), [`specs/`](specs/) (spec, plan, research and live results of every
+change, in Polish).
+
+## Contributing
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Author
 

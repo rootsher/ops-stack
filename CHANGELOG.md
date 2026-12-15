@@ -14,6 +14,7 @@ in `specs/<number>-*/`, decisions in [docs/adr/](docs/adr/).
   CI logs.
 - README and changelog in English, monthly costs in the README.
 - MIT license, badges in the README.
+- `CONTRIBUTING.md`; README sections on decisions and contributing.
 - Directory notes are `NOTES.md`; editor and tool configuration directories are no longer tracked.
 - Everything except the specs in English: `SETUP.md`, `APP_CONTRACT.md` and the directory notes. Docs no longer
   assume where `ops-stack` runs.
