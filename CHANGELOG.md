@@ -6,6 +6,13 @@ in `specs/<number>-*/`, decisions in [docs/adr/](docs/adr/).
 
 ## [Unreleased]
 
+### Added
+
+- HTTP traffic on the dashboard: request rate, 4xx and 5xx share, latency percentiles, top and slowest paths, top
+  client addresses with country, and an access log panel. Traefik on every VPS exposes Prometheus metrics on
+  `127.0.0.1` and writes a JSON access log; `baseline.yml` sets this through the Coolify API
+  ([ADR-0015](docs/adr/0015-proxy-metrics-and-access-logs.md)).
+
 ### Changed
 
 - Everything specific to an installation (domain, GitHub owner, Grafana Cloud endpoints, bucket names) moved out of

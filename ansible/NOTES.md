@@ -63,17 +63,23 @@ uv run ansible-playbook new-app.yml -l demo
   unbounded number of streams.
 - Changing `daemon.json` restarts Docker. Only `live-restore: true` keeps the app's containers through that restart.
   Do not remove it.
-- Host metrics only (`node`), no per-container metrics: one app per VPS, a limit of 1000 series.
+- Metrics: host (`node`) and the proxy (`traefik`), no per-container metrics: one app per VPS, a limit of 1000 series.
 - Docker and Alloy versions change in `group_vars/all.yml`, then a run. Nothing updates on its own.
 - The preflight stops the run for all hosts (`any_errors_fatal`) before anything changes on a VPS. An unknown app name
   and a missing Coolify stop before any change.
 - The `alloy` role ends with a proof of delivery: it waits for accepted samples in Alloy's local `/metrics`. A wrong
   token stops the run instead of silently losing data.
-- Logs reach Grafana unfiltered. Watch for data an app does not log on purpose: PostgreSQL errors with row values,
-  IP addresses in proxy logs.
+- Logs reach Grafana unfiltered. Watch for data an app does not log on purpose: PostgreSQL errors with row values.
+  The proxy access log holds client IP addresses and full request paths on purpose (ADR-0015).
+- The proxy (Traefik) compose file is `roles/coolify_server/templates/proxy-compose.yml.j2`: Coolify's default plus
+  metrics on `127.0.0.1:8082` and a JSON access log. The role stores it through the Coolify API and restarts the proxy
+  only when the file on the VPS differs (a few seconds of failed requests). Never edit the file on the VPS: Coolify
+  rewrites it from its database. After upgrading Coolify, compare the template with its new default
+  (`generateDefaultProxyConfiguration`) and the Traefik image.
 - Never set `ANSIBLE_KEEP_REMOTE_FILES`: the Coolify token would stay in temporary files.
 - Apps without `network_mode: host`: otherwise they could reach Alloy's panel on `127.0.0.1:12345`.
-- The dashboard `grafana/app-dashboard.json` is imported by hand, once. It works on the labels from
+- The dashboard `grafana/app-dashboard.json` is imported by hand (Dashboards > New > Import, overwrite) after every
+  change. It works on the labels from
   `specs/3-ansible-agent-baseline/contracts/telemetry-labels.md`. Changing a label means changing the dashboard.
 - Coolify itself starts a `coolify-sentinel` container on the VPS (charts in the panel) and has no switch for it;
   deleted, it comes back. It cannot reach the Coolify panel, so it only logs errors. Alloy drops its logs.

@@ -13,6 +13,8 @@ docker_compose_version: 5.8.1-1~ubuntu.24.04~noble
 
 alloy_version: 1.22.1-1
 journald_max_use: 1G
+# Prometheus metrics of Traefik (the Coolify proxy), published on 127.0.0.1 only; the alloy role scrapes them.
+traefik_metrics_port: 8082
 
 # Not secrets; take them from the Grafana Cloud stack details. The Prometheus values must be filled in.
 

@@ -10,7 +10,7 @@ Every app gets its own repository and its own VPS, and production
 | Server setup | Ansible: Docker, Grafana Alloy, database backups |
 | Deploys | Coolify (self-hosted), plus a Cloudflare Tunnel that lets only GitHub webhooks in |
 | CI | GitHub Actions, one shared workflow for every `app-*` repository |
-| Telemetry | Grafana Cloud (Loki + Prometheus), one dashboard with an app picker |
+| Telemetry | Grafana Cloud: host metrics, HTTP traffic and access logs, all logs; one dashboard with an app picker |
 | Backups | Backblaze B2: 14 days of point-in-time recovery and weekly dumps kept 12 months (WAL-G), GPG-encrypted |
 | Public traffic | Cloudflare (proxy, WAF, DDoS) in front of every app |
 
@@ -59,6 +59,42 @@ flowchart TB
 **The rule:** turning `ops-stack` off stops neither an app, nor its logs and metrics, nor its backups. The only thing
 that needs `ops-stack` is shipping a new version. Verified live: Coolify stopped for over an hour while an app kept
 archiving to B2 ([quickstart, step 8](specs/4-postgres-backups/quickstart.md)).
+
+### Observability
+
+Everything is sent from the VPS straight to Grafana Cloud by Grafana Alloy; nothing passes through `ops-stack`.
+
+```mermaid
+flowchart LR
+  subgraph VPS["App VPS"]
+    direction LR
+    U((User)) -. via Cloudflare .-> TR[Traefik]
+    TR --> APPC[app container]
+    APPC --- DB[(Postgres)]
+    TR -- JSON access log --> J[journald]
+    APPC -- stdout / stderr --> J
+    DB -- server log --> J
+    TR -- "/metrics (127.0.0.1)" --> AL[Grafana Alloy]
+    H[host: CPU, memory, disk, network] --> AL
+    J --> AL
+  end
+  AL -- metrics --> P[Prometheus]
+  AL -- logs --> L[Loki]
+  subgraph GC["Grafana Cloud"]
+    P
+    L
+    D[Apps dashboard]
+  end
+  P & L --> D
+```
+
+| Dashboard section | What it shows | Source |
+|---|---|---|
+| Host | CPU, memory, disk, load, network, disk I/O, active series | node metrics |
+| HTTP traffic | requests/s, 4xx and 5xx share, p50/p95/p99 latency, top paths, slowest paths, top client IPs with country | Traefik metrics and access log |
+| Access log | every request: status, method, path, duration, client IP, country, user agent | Traefik access log |
+| Backup | one status entry per hour | `app-backup` |
+| Logs | everything else from the journal, by level, with a search box | journald (app, database, system) |
 
 ### Deploy
 
@@ -158,7 +194,7 @@ Prices without VAT, December 2026; check the providers before relying on them.
 
 Requirements: Linux, `terraform`, `uv`, `gh`, `jq`, Docker (through `sudo`), and accounts at Hetzner, Cloudflare,
 Backblaze and Grafana Cloud. The full procedure from zero, including backups and token lifetimes, is in
-[SETUP.md](SETUP.md) (in Polish).
+[SETUP.md](SETUP.md).
 
 ```bash
 # 0. Settings of this installation (outside Git): domain, GitHub owner, Grafana Cloud endpoints
@@ -246,8 +282,6 @@ Alongside that:
 
 - **Secrets** are never in Git in the clear: Ansible Vault, `terraform.tfvars`, `.env` and `ops-stack.yml` stay
   outside the repository, private keys only in KeePassXC.
-- **Language:** code, commits, ADRs and this README in English; specs and operator docs (`SETUP.md`,
-  `APP_CONTRACT.md`) in Polish.
 
 ## License
 

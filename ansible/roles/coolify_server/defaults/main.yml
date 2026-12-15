@@ -9,3 +9,8 @@ coolify_server_validation_retries: 72
 coolify_server_validation_delay: 5
 coolify_server_validation_grace_attempts: 6
 coolify_server_proxy_retries: 24
+
+# The proxy (templates/proxy-compose.yml.j2). The image is the one Coolify's default uses: check both after
+# upgrading Coolify (bootstrap/helpers/proxy.php, generateDefaultProxyConfiguration).
+coolify_server_proxy_compose_path: /data/coolify/proxy/docker-compose.yml
+coolify_server_traefik_image: traefik:v3.8

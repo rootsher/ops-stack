@@ -19,3 +19,4 @@ Format and rules: [ADR-0001](0001-record-architecture-decisions.md). New record:
 | [0012](0012-app-database-backups-with-wal-g-on-b2.md) | App database backups: WAL-G to a per-app B2 bucket, retention by B2 lifecycle | 2026-12-13 | Accepted |
 | [0013](0013-one-gpg-key-pair-private-key-offline.md) | One GPG key pair for backups, private key only offline | 2026-12-13 | Accepted |
 | [0014](0014-apps-use-a-plain-database-role.md) | Apps connect as a plain database role | 2026-12-13 | Accepted |
+| [0015](0015-proxy-metrics-and-access-logs.md) | Traefik metrics and access logs with client addresses | 2026-12-15 | Accepted |

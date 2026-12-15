@@ -214,3 +214,6 @@
         fail_msg: >-
           Proxy of {{ app_name }} is not running (HTTP {{ coolify_server_proxy.status }},
           status: {{ (coolify_server_proxy.json | default({})).status | default('unknown') }})
+
+- name: Coolify server | proxy with metrics and access logs
+  ansible.builtin.import_tasks: proxy.yml

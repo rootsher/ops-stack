@@ -51,6 +51,32 @@ prometheus.scrape "node" {
 	forward_to      = [prometheus.remote_write.cloud.receiver]
 }
 
+// ---- Metrics: Traefik (the Coolify proxy), published on 127.0.0.1 by the coolify_server role ----
+// Before the proxy runs (a new VPS) the scrape fails and only up=0 is sent.
+
+prometheus.scrape "traefik" {
+	targets = [{
+		__address__ = "127.0.0.1:{{ traefik_metrics_port }}",
+		job         = "traefik",
+		instance    = {{ app_name | to_json }},
+		app         = {{ app_name | to_json }},
+	}]
+	job_name        = "traefik"
+	scrape_interval = {{ alloy_scrape_interval | to_json }}
+	forward_to      = [prometheus.relabel.traefik.receiver]
+}
+
+// Only request, latency and connection metrics: Go runtime and process metrics would cost series for nothing.
+prometheus.relabel "traefik" {
+	forward_to = [prometheus.remote_write.cloud.receiver]
+
+	rule {
+		source_labels = ["__name__"]
+		regex         = "up|traefik_(entrypoint|service)_(requests_total|request_duration_seconds_(bucket|sum|count)|requests_bytes_total|responses_bytes_total)|traefik_open_connections"
+		action        = "keep"
+	}
+}
+
 prometheus.remote_write "cloud" {
 	endpoint {
 		url = {{ grafana_cloud_prometheus_url | to_json }}
