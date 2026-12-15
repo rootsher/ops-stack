@@ -7,9 +7,9 @@
   usunięta (dane próbne).
 - Próby na żywo (`quickstart.md`, kroki 1-8): stan Terraform w B2, kopie, odtworzenie do chwili i ze zrzutu, granice
   klucza VPS-a, rola `app`, praca przy wyłączonym Coolify.
-- Po przeglądzie kodu i audycie bezpieczeństwa: odtwarzanie traktuje dane z B2 jak niezaufane (`82668e9`), `alloy` na
-  uid 64990 (`dd91ec5`), ponowny deploy apki z dat w Coolify (`f3ede27`), `prevent_destroy` na bucketach (`f60ae91`),
-  blokada w `APP_BACKUP_HOME` (`46b7a3a`).
+- Po przeglądzie kodu i audycie bezpieczeństwa: odtwarzanie traktuje dane z B2 jak niezaufane (`bc40572`), `alloy` na
+  uid 64990 (`f18d363`), ponowny deploy apki z dat w Coolify (`002dfd3`), `prevent_destroy` na bucketach (`57b8854`),
+  blokada w `APP_BACKUP_HOME` (`a3d9dcf`).
 - Dokumentacja: `SETUP.md`, `APP_CONTRACT.md`, pliki `NOTES.md`, nowe `README.md`, `CHANGELOG.md`, `docs/adr/` (14 ADR).
 
 ## Decyzje z tej sesji

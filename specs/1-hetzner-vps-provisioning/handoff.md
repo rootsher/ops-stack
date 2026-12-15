@@ -6,9 +6,9 @@ Pełny cykl `/ai-sdlc:work` dla issue #1 ukończony, PR otwarty:
 PR #6
 (`Closes #1`).
 
-- Spec/plan/tasks napisane, plan zatwierdzony w czacie (`approve(plan)`, commit `0ba97c2`).
-- Wszystkie 20 zadań z `tasks.md` zaimplementowane i zweryfikowane (commity `f374148`,
-  `3105a83`, `93de9db`, `cab430d`, `587350f`):
+- Spec/plan/tasks napisane, plan zatwierdzony w czacie (`approve(plan)`, commit `840b2f9`).
+- Wszystkie 20 zadań z `tasks.md` zaimplementowane i zweryfikowane (commity `3d07150`,
+  `1ac3f3a`, `adb1325`, `a2b7520`, `120be01`):
   - `terraform/modules/app-vps/` - `hcloud_firewall.this` + `hcloud_server.this`
     (`firewall_ids` łączy je), zmienne `app_name`/`server_type`/`location`/
     `ssh_allowed_ips`, outputy `vps_ip`/`vps_id`.
@@ -17,9 +17,9 @@ PR #6
 - `code-reviewer` znalazł i zweryfikował realny bug: `apply_to` na `hcloud_firewall`
   odwołujący się do id serwera tworzył serwer *przed* firewallem (realne okno bez ochrony,
   mimo tego samego `apply`) - naprawione przez `firewall_ids` na `hcloud_server` (commit
-  `147bdc6`), potwierdzone `terraform graph`. Dokumentacja (`research.md`, `data-model.md`)
-  poprawiona do zgodności z faktycznym mechanizmem (commit `dd0a671`).
-- Dodano `terraform/NOTES.md` opisujący tę pułapkę dla przyszłych sesji (commit `598c98a`).
+  `cca856a`), potwierdzone `terraform graph`. Dokumentacja (`research.md`, `data-model.md`)
+  poprawiona do zgodności z faktycznym mechanizmem (commit `c05b22c`).
+- Dodano `terraform/NOTES.md` opisujący tę pułapkę dla przyszłych sesji (commit `daae3a6`).
 - Terraform CLI v1.17.3 zainstalowany lokalnie (`~/.local/bin/terraform`) - nie było go w
   środowisku, a bez niego nie dałoby się uruchomić żadnej realnej weryfikacji.
 - Historia commitów uznana za czystą/czytelną - bez squashowania przed PR.
