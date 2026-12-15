@@ -14,6 +14,7 @@ in `specs/<number>-*/`, decisions in [docs/adr/](docs/adr/).
   CI logs.
 - README and changelog in English, monthly costs in the README.
 - Directory notes are `NOTES.md`; editor and tool configuration directories are no longer tracked.
+- `SETUP.md` and `APP_CONTRACT.md` in English.
 
 ### Fixed
 
@@ -31,7 +32,7 @@ in `specs/<number>-*/`, decisions in [docs/adr/](docs/adr/).
   hourly timer.
 - Terraform: a private bucket and a key without delete rights for every app; retention enforced by B2 lifecycle rules.
 - Backup audit from outside (`.github/workflows/backup-audit.yml`, every 6 hours): with a list-only key it reports
-  early hidden and overwritten files, changed retention rules and stale backups, independent of the VPS and the PC.
+  early hidden and overwritten files, changed retention rules and stale backups, independent of the VPS and of ops-stack.
 - "Backup" panel in the Grafana dashboard.
 - Recovery procedures in `SETUP.md`: wrong data, an old state, a lost VPS, a compromised VPS.
 - README with architecture diagrams, this changelog and [ADRs](docs/adr/).
@@ -69,7 +70,7 @@ in `specs/<number>-*/`, decisions in [docs/adr/](docs/adr/).
 
 ### Added
 
-- Daily encrypted backup of the Coolify database (restic -> B2) and a one-command restore on a new PC
+- Daily encrypted backup of the Coolify database (restic -> B2) and a one-command restore on a new machine
   (#12, [ADR-0010](docs/adr/0010-restic-backup-of-the-coolify-database.md)).
 - `app-template`, the shared `app-ci.yml` and `new-app.yml`: repository, DNS, Coolify, webhook and first deploy in one
   command (#11, [ADR-0009](docs/adr/0009-shared-app-template-and-ci.md)).
@@ -86,7 +87,7 @@ in `specs/<number>-*/`, decisions in [docs/adr/](docs/adr/).
 
 ### Added
 
-- Coolify run locally with Docker Compose, ports on `127.0.0.1` only; a Cloudflare Tunnel lets through only the GitHub
+- Coolify run with Docker Compose, ports on `127.0.0.1` only; a Cloudflare Tunnel lets through only the GitHub
   webhook path (#8,
   [ADR-0005](docs/adr/0005-local-coolify-with-webhook-only-tunnel.md)).
 - Terraform: one Hetzner VPS per app, a default-deny firewall, SSH only from the operator's addresses, HTTP(S) only
