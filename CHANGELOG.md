@@ -1,90 +1,107 @@
 # Changelog
 
-Wszystkie istotne zmiany w tym repozytorium. Format: [Keep a Changelog](https://keepachangelog.com/pl/1.1.0/).
-`ops-stack` nie ma wydań z numerami: wpisy są datowane i odpowiadają scalonym PR-om. Szczegóły każdej zmiany są w
-`specs/<numer>-*/`, a decyzje w [docs/adr/](docs/adr/).
+Notable changes to this repository. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+`ops-stack` has no numbered releases: entries are dated and match merged pull requests. Details of every change are
+in `specs/<number>-*/`, decisions in [docs/adr/](docs/adr/).
 
 ## [Unreleased]
 
-### Added
-
-- Kopie baz apek na Backblaze B2: ciągła archiwizacja WAL przez WAL-G 3.0.9 (odtworzenie do dowolnej chwili z 14 dni)
-  i cotygodniowy `pg_dump` trzymany 12 miesięcy. Wszystko szyfrowane kluczem GPG, którego część prywatna jest tylko
-  w KeePassXC ([#4](https://github.com/rootsher/ops-stack/issues/4), [ADR-0012](docs/adr/0012-app-database-backups-with-wal-g-on-b2.md),
-  [ADR-0013](docs/adr/0013-one-gpg-key-pair-private-key-offline.md)).
-- Polecenie `app-backup` na VPS-ie: `status`, `list`, `restore`, `restore-dump`, `promote`, `discard`; timer co godzinę.
-- Terraform: osobny prywatny bucket `example-app-<nazwa>` i klucz bez prawa kasowania dla każdej apki; retencję
-  egzekwują reguły cyklu życia B2.
-- Panel "Backup" w dashboardzie Grafany.
-- Audyt kopii z zewnątrz (`.github/workflows/backup-audit.yml`, co 6 godzin): kluczem tylko do listowania wykrywa
-  przedwcześnie ukryte i nadpisane pliki, zmienione reguły retencji i stare kopie, niezależnie od VPS-a i PC.
-- Procedury w `SETUP.md`: pomyłka w danych, stary stan, utracony VPS, przejęty VPS.
-- `README.md`, ten changelog i [ADR-y](docs/adr/).
-
 ### Changed
 
-- Stan Terraform przeniesiony z dysku do wersjonowanego bucketu B2 `example-terraform-state`, bez blokady
-  ([ADR-0011](docs/adr/0011-terraform-state-in-b2-without-lock.md), zastępuje [ADR-0004](docs/adr/0004-terraform-state-on-the-operator-machine.md)).
-- Apki łączą się z bazą jako zwykła rola `app`, nie superuser ([ADR-0014](docs/adr/0014-apps-use-a-plain-database-role.md)).
-  `new-app.yml` tworzy bazę z archiwizacją WAL i odmawia użycia bazy założonej bez kopii.
-
-### Security
-
-- Odtwarzanie traktuje dane z B2 jak niezaufane (klucz VPS-a może pisać): klucz prywatny jest tylko w kontenerze, który
-  pobiera i odszyfrowuje, nigdy obok Postgresa ani `pg_restore`; odtworzona baza startuje bez sieci, bez klucza i bez
-  bibliotek z konfiguracji kopii; `pg_restore` działa jako `app`; `promote` bierze konfigurację z żywej bazy.
-- Sesje superusera `app-backup` mają wyłączone wyzwalacze zdarzeń i `search_path=pg_catalog`.
-- Użytkownik `alloy` na VPS-ie dostaje stały uid 64990, inny niż Postgres w kontenerze (999).
-- Bucket kopii ma `prevent_destroy`. Nazwy z bucketu są filtrowane, zanim trafią do terminala.
-- Procedura "Przejęty VPS" w `SETUP.md`: najpierw wymiana klucza, odtwarzanie tylko na nowym serwerze i do chwili
-  sprzed przejęcia.
+- Everything specific to an installation (domain, GitHub owner, Grafana Cloud endpoints, bucket names) moved out of
+  the repository into `ops-stack.yml`, `terraform/terraform.tfvars` and `terraform/backend.hcl`, all outside Git,
+  with committed templates. The backup audit takes the bucket prefix from a secret and shows buckets by hash in
+  CI logs.
+- README and changelog in English, monthly costs in the README.
 
 ### Fixed
 
-- `new-app.yml` wdraża apkę ponownie, gdy jej ostatni deploy jest starszy niż baza (nowy `DATABASE_URL`), także po
-  przerwanym przebiegu.
-- `app-backup`: `restore`, `restore-dump`, `list` i `promote` działają przy zatrzymanej żywej bazie; `restore latest`;
-  odmowa przy braku miejsca na dysku; `status=fail reason=db|busy` zamiast braku wpisu; po `promote` historia nowej osi
-  czasu trafia do B2.
+- The Backup panel shows only real status entries.
+
+## 2026-12-13
+
+### Added
+
+- App database backups to Backblaze B2: continuous WAL archiving with WAL-G 3.0.9 (point-in-time recovery for 14 days)
+  and a weekly `pg_dump` kept 12 months, all encrypted with a GPG key whose private part lives only in KeePassXC
+  ([#4](https://github.com/rootsher/ops-stack/issues/4), [ADR-0012](docs/adr/0012-app-database-backups-with-wal-g-on-b2.md),
+  [ADR-0013](docs/adr/0013-one-gpg-key-pair-private-key-offline.md)).
+- `app-backup` on every VPS: `status`, `list`, `restore '<time>'|latest`, `restore-dump`, `promote`, `discard`; an
+  hourly timer.
+- Terraform: a private bucket and a key without delete rights for every app; retention enforced by B2 lifecycle rules.
+- Backup audit from outside (`.github/workflows/backup-audit.yml`, every 6 hours): with a list-only key it reports
+  early hidden and overwritten files, changed retention rules and stale backups, independent of the VPS and the PC.
+- "Backup" panel in the Grafana dashboard.
+- Recovery procedures in `SETUP.md`: wrong data, an old state, a lost VPS, a compromised VPS.
+- README with architecture diagrams, this changelog and [ADRs](docs/adr/).
+
+### Changed
+
+- Terraform state moved from disk to a versioned B2 bucket, without a lock
+  ([ADR-0011](docs/adr/0011-terraform-state-in-b2-without-lock.md), supersedes
+  [ADR-0004](docs/adr/0004-terraform-state-on-the-operator-machine.md)).
+- Apps connect to their database as a plain `app` role, not the superuser
+  ([ADR-0014](docs/adr/0014-apps-use-a-plain-database-role.md)). `new-app.yml` creates the database with WAL archiving
+  and refuses a database created without backups.
+
+### Security
+
+- Restores treat data from B2 as untrusted (the VPS key can write): the private key is only in the container that
+  fetches and decrypts, never next to Postgres or `pg_restore`; the restored database starts without network, key or
+  libraries from the backup's configuration; `pg_restore` runs as `app`; `promote` takes the configuration from the
+  live database.
+- `app-backup` superuser sessions turn event triggers off and search `pg_catalog` first.
+- The `alloy` user on the VPS gets a fixed uid 64990, not Postgres's 999 inside its container.
+- Backup buckets have `prevent_destroy`. Names from a bucket are filtered before they reach a terminal.
+- "Compromised VPS" procedure in `SETUP.md`: rotate the key first, restore only on a new server and to a time
+  before the compromise.
+
+### Fixed
+
+- `new-app.yml` redeploys an app whose last deployment is older than its database (a new `DATABASE_URL`), also after
+  an interrupted run.
+- `app-backup`: `restore`, `restore-dump`, `list` and `promote` work with the live database stopped; `restore latest`;
+  refusal when the disk is too full; `status=fail reason=db|busy` instead of no entry; after `promote` the new
+  timeline's history reaches B2.
 
 ## 2026-10-08
 
 ### Added
 
-- Codzienna zaszyfrowana kopia bazy Coolify (restic -> B2) i odtworzenie jednym poleceniem na nowym PC
+- Daily encrypted backup of the Coolify database (restic -> B2) and a one-command restore on a new PC
   ([#12](https://github.com/rootsher/ops-stack/pull/12), [ADR-0010](docs/adr/0010-restic-backup-of-the-coolify-database.md)).
-- Szablon `rootsher/app-template`, wspólne CI `app-ci.yml` i `new-app.yml`: repo, DNS, Coolify, webhook i pierwszy
-  deploy jednym poleceniem ([#11](https://github.com/rootsher/ops-stack/pull/11), [ADR-0009](docs/adr/0009-shared-app-template-and-ci.md)).
-- Wspólny baseline VPS w Ansible: Docker z logami do journald, Grafana Alloy, wpis serwera w Coolify; logi i metryki
-  w Grafana Cloud, jeden dashboard z wyborem apki ([#10](https://github.com/rootsher/ops-stack/pull/10),
+- `app-template`, the shared `app-ci.yml` and `new-app.yml`: repository, DNS, Coolify, webhook and first deploy in one
+  command ([#11](https://github.com/rootsher/ops-stack/pull/11), [ADR-0009](docs/adr/0009-shared-app-template-and-ci.md)).
+- Shared VPS baseline in Ansible: Docker logging to journald, Grafana Alloy, the server entry in Coolify; logs and
+  metrics in Grafana Cloud, one dashboard with an app picker ([#10](https://github.com/rootsher/ops-stack/pull/10),
   [ADR-0007](docs/adr/0007-ansible-baseline-on-every-app-vps.md), [ADR-0008](docs/adr/0008-grafana-cloud-for-telemetry.md)).
 
 ### Fixed
 
-- `new-app.yml` jest bezpieczne, gdy zasoby Coolify zostały usunięte i utworzone ponownie.
-- Alloy nie wysyła logów kontenera Coolify Sentinel.
+- `new-app.yml` is safe when Coolify resources were deleted and created again.
+- Alloy no longer ships the logs of the Coolify Sentinel container.
 
 ## 2026-08-03
 
 ### Added
 
-- Coolify uruchamiany lokalnie przez Docker Compose, porty tylko na `127.0.0.1`; Cloudflare Tunnel przepuszcza
-  wyłącznie ścieżkę webhooka GitHuba ([#8](https://github.com/rootsher/ops-stack/pull/8),
+- Coolify run locally with Docker Compose, ports on `127.0.0.1` only; a Cloudflare Tunnel lets through only the GitHub
+  webhook path ([#8](https://github.com/rootsher/ops-stack/pull/8),
   [ADR-0005](docs/adr/0005-local-coolify-with-webhook-only-tunnel.md)).
-- Terraform: jeden VPS Hetzner na apkę, zapora domyślnie blokująca, SSH tylko z adresów operatora, HTTP(S) tylko z
-  Cloudflare ([#6](https://github.com/rootsher/ops-stack/pull/6), [ADR-0003](docs/adr/0003-one-hetzner-vps-per-app.md),
+- Terraform: one Hetzner VPS per app, a default-deny firewall, SSH only from the operator's addresses, HTTP(S) only
+  from Cloudflare ([#6](https://github.com/rootsher/ops-stack/pull/6), [ADR-0003](docs/adr/0003-one-hetzner-vps-per-app.md),
   [ADR-0006](docs/adr/0006-layered-network-security.md)).
 
 ### Fixed
 
-- Typ serwera `cx22` -> `cx23`, zgodnie z API Hetznera ([#7](https://github.com/rootsher/ops-stack/pull/7)).
-- Zapora podpinana przy tworzeniu serwera (`firewall_ids`), bez okna, w którym VPS był otwarty.
+- Server type `cx22` -> `cx23`, as Hetzner's API names it ([#7](https://github.com/rootsher/ops-stack/pull/7)).
+- The firewall is attached when the server is created (`firewall_ids`), with no window in which the VPS is open.
 
 ## 2026-06-15
 
 ### Added
 
-- Założenia projektu: trzy warstwy i zasada, że `ops-stack` nie leży na ścieżce produkcji
+- Project principles: three layers, and `ops-stack` never on the production critical path
   ([ADR-0002](docs/adr/0002-ops-stack-off-the-production-critical-path.md)).
 
-[Unreleased]: https://github.com/rootsher/ops-stack/compare/main...issue-4
+[Unreleased]: https://github.com/rootsher/ops-stack/compare/main...HEAD
