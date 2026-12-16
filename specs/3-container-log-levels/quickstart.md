@@ -21,3 +21,13 @@ Oczekiwane: `PASS` dla `alloy validate` i nowego sprawdzenia poziomów (próbki 
    - `sum by (level) (count_over_time({app="demo", job="vps", source="container"} [1h]))` po godzinie:
      `error` to mniej niż 5% linii bazy (SC-001).
 4. Zestaw nazw etykiet: `{app="demo", job="vps"}` w Explore → `app`, `job`, `source`, `level` jak przed zmianą.
+
+## Wynik na `demo` (2026-12-16)
+
+- `baseline.yml -l demo`: pierwszy przebieg `changed=2` (konfiguracja Alloy, przeładowanie), drugi `changed=0`.
+- Ta sama linia `checkpoint complete` przed zmianą `level="error"`, po zmianie `level="info"`.
+- Wymuszony błąd SQL: linia `ERROR:` ma `level="error"`, `STATEMENT:` ma `level="info"`.
+- WAL-G `INFO: ... FILE PATH` przed zmianą `error`, po zmianie `info`.
+- Nazwy etykiet logów bez zmian (`app`, `job`, `source`, `level`; `unit` i `container` jako metadane).
+- Pierwsze minuty po zmianie: jedyna linia kontenera z `error` to wymuszony błąd SQL. Pomiar godzinny SC-001 do
+  odczytania w panelu "Log lines by level".

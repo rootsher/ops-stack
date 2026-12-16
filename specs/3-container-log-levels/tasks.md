@@ -61,7 +61,7 @@ Brak: rola `alloy` i testy offline już istnieją.
   odnośnik do `specs/3-container-log-levels/contracts/log-levels.md` w
   `specs/3-ansible-agent-baseline/contracts/telemetry-labels.md`; wpis w `CHANGELOG.md`; zdanie w
   `ansible/NOTES.md`, jeśli opisuje poziomy logów.
-- [ ] T007 Próba na `demo` wg `quickstart.md` (playbook, checkpoint `info`, błąd SQL `error`, drugi
+- [X] T007 Próba na `demo` wg `quickstart.md` (playbook, checkpoint `info`, błąd SQL `error`, drugi
   przebieg `changed=0`); wynik zapisać w `specs/3-container-log-levels/quickstart.md`.
 
 ## Dependencies
