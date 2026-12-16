@@ -23,3 +23,4 @@ Format and rules: [ADR-0001](0001-record-architecture-decisions.md). New record:
 | [0016](0016-traces-and-browser-telemetry.md) | Traces through Alloy on a fixed local address, Faro from the browser | 2026-12-15 | Accepted |
 | [0017](0017-postgres-monitoring.md) | PostgreSQL metrics and slow queries through a read-only role | 2026-12-15 | Accepted |
 | [0018](0018-app-services-in-compose.md) | App services in a compose file behind one gateway, jobs in Postgres | 2026-12-16 | Accepted |
+| [0019](0019-container-log-level-from-content.md) | Container log level from the line content, not from the stream | 2026-12-16 | Accepted |

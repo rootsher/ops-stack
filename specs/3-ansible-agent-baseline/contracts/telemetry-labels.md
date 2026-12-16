@@ -14,3 +14,4 @@ Z tych nazw korzysta dashboard. Ich zmiana wymaga zmiany `grafana/app-dashboard.
 - `app` jest zawsze równe nazwie apki z Terraform.
 - Nazwa kontenera, identyfikatory i adresy IP nie mogą być etykietami.
 - Monitoring PC używa `job="secmon"` i nie ma etykiety `app`, więc nie pojawia się na liście apek.
+- Wartości `level` dla logów kontenerów i sposób ich ustalania (z treści linii) opisuje [kontrakt poziomów](../../3-container-log-levels/contracts/log-levels.md).

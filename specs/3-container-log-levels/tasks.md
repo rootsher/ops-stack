@@ -57,7 +57,7 @@ Brak: rola `alloy` i testy offline już istnieją.
 
 ## Phase 6: Polish
 
-- [ ] T006 [P] ADR `docs/adr/0019-container-log-level-from-content.md` i wpis w `docs/adr/README.md`;
+- [X] T006 [P] ADR `docs/adr/0019-container-log-level-from-content.md` i wpis w `docs/adr/README.md`;
   odnośnik do `specs/3-container-log-levels/contracts/log-levels.md` w
   `specs/3-ansible-agent-baseline/contracts/telemetry-labels.md`; wpis w `CHANGELOG.md`; zdanie w
   `ansible/NOTES.md`, jeśli opisuje poziomy logów.

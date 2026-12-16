@@ -49,6 +49,9 @@ in `specs/<number>-*/`, decisions in [docs/adr/](docs/adr/).
 
 ### Fixed
 
+- Container log levels come from the line content (PostgreSQL, WAL-G, JSON `level`), not from the stream: PostgreSQL
+  and WAL-G write to stderr, so nearly all database lines showed as `error` (#3,
+  [ADR-0019](docs/adr/0019-container-log-level-from-content.md)). System logs are unchanged.
 - The Backup panel shows only real status entries.
 
 ## 2026-12-13
