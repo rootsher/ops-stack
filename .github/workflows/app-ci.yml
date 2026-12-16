@@ -78,15 +78,23 @@ jobs:
           docker compose -f docker-compose.yml config --format json > "$RUNNER_TEMP/compose.json"
           jq -e '.services.web' "$RUNNER_TEMP/compose.json" > /dev/null \
             || { echo "service web is missing" >&2; exit 1; }
+          # Coolify runs the file as root on the app's VPS: nothing that reaches the host or the proxy.
           bad="$(jq -r '.services | to_entries[]
             | select(((.value.ports // []) | length > 0)
               or .value.network_mode == "host"
               or ((.value.scale // 1) > 1)
               or ((.value.deploy.replicas // 1) > 1)
-              or (.value.container_name != null))
+              or (.value.container_name != null)
+              or (.value.privileged == true)
+              or ((.value.cap_add // []) | length > 0)
+              or ((.value.devices // []) | length > 0)
+              or .value.pid == "host" or .value.ipc == "host" or .value.userns_mode == "host"
+              or ((.value.volumes // []) | any(.type == "bind"))
+              or ((.value.labels // {}) | keys | any(startswith("traefik.") or startswith("coolify."))))
             | .key' "$RUNNER_TEMP/compose.json")"
           if [ -n "$bad" ]; then
-            echo "these services use ports, host networking, scale, replicas or container_name:" >&2
+            echo "these services use ports, host networking, scale, replicas, container_name, privileges," >&2
+            echo "devices, host namespaces, bind mounts or traefik/coolify labels:" >&2
             echo "$bad" >&2
             exit 1
           fi
