@@ -206,7 +206,8 @@ loki.source.journal "vps" {
 // stderr is not an error: PostgreSQL and WAL-G write every line to stderr, so journald says "error" for
 // all of it. The level of a container line comes from the line itself; no match or an unknown value keeps
 // the journald level. Formats and mapping: specs/3-container-log-levels/contracts/log-levels.md.
-// To add a format: one more stage.regex capturing content_level, and its values in the template.
+// JSON lines (first character `{`) give the level from their `level` field, a word or a pino number.
+// To add a format: one more stage capturing content_level, and its values in the template.
 loki.process "container_level" {
 	forward_to = [loki.process.journal.receiver]
 
@@ -223,18 +224,28 @@ loki.process "container_level" {
 			expression = `^(?P<content_level>INFO|WARNING|ERROR): \d{4}/`
 		}
 
+		// JSON: {"level":"warn",...} or pino {"level":30,...}. Only lines starting with `{` are parsed, so
+		// text lines do not log a parse error. A JSON line without `level` leaves content_level unset.
+		stage.match {
+			selector = `{source="container"} |~ "^\\s*\\{"`
+
+			stage.json {
+				expressions = {content_level = "level"}
+			}
+		}
+
 		// The Alloy template below is Go template syntax, not Jinja2.
 		{% raw %}
 		stage.template {
 			source   = "level"
 			template = `
 {{- $l := ToLower (printf "%v" (or .content_level "")) -}}
-{{- if or (eq $l "debug1") (eq $l "debug2") (eq $l "debug3") (eq $l "debug4") (eq $l "debug5") -}}debug
-{{- else if or (eq $l "log") (eq $l "info") (eq $l "detail") (eq $l "hint") (eq $l "statement") (eq $l "context") (eq $l "location") (eq $l "query") -}}info
+{{- if or (eq $l "debug1") (eq $l "debug2") (eq $l "debug3") (eq $l "debug4") (eq $l "debug5") (eq $l "debug") (eq $l "trace") (eq $l "10") (eq $l "20") -}}debug
+{{- else if or (eq $l "log") (eq $l "info") (eq $l "30") (eq $l "detail") (eq $l "hint") (eq $l "statement") (eq $l "context") (eq $l "location") (eq $l "query") -}}info
 {{- else if eq $l "notice" -}}notice
-{{- else if eq $l "warning" -}}warning
-{{- else if eq $l "error" -}}error
-{{- else if or (eq $l "fatal") (eq $l "panic") -}}crit
+{{- else if or (eq $l "warning") (eq $l "warn") (eq $l "40") -}}warning
+{{- else if or (eq $l "error") (eq $l "50") -}}error
+{{- else if or (eq $l "fatal") (eq $l "panic") (eq $l "critical") (eq $l "60") -}}crit
 {{- else -}}{{ .level }}
 {{- end -}}`
 		}

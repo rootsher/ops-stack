@@ -49,7 +49,7 @@ Brak: rola `alloy` i testy offline już istnieją.
 **Goal**: JSON z polem `level` (tekst lub liczba pino) ma poziom z treści.
 
 - [X] T004 [US2] Dopisać próbki JSON z `contracts/log-levels.md` do testu w `ansible/tests/offline.sh`.
-- [ ] T005 [US2] `stage.match` dla linii zaczynających się od `{` ze `stage.json` (`content_level` z
+- [X] T005 [US2] `stage.match` dla linii zaczynających się od `{` ze `stage.json` (`content_level` z
   `level`) i wpisy JSON/pino w mapowaniu `stage.template` w
   `ansible/roles/alloy/templates/config.alloy.j2`.
 
