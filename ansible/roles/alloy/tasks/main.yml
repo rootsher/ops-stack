@@ -63,6 +63,16 @@
     mode: "0640"
     force: false
 
+# Custom queries of the PostgreSQL exporter: pg-boss queue state (specs/11-app-services/contracts/queue-telemetry.md).
+- name: Alloy | custom PostgreSQL queries
+  ansible.builtin.copy:
+    src: pgboss-queries.yaml
+    dest: /etc/alloy/pgboss-queries.yaml
+    owner: root
+    group: alloy
+    mode: "0640"
+  notify: Restart Alloy
+
 # Apps send traces to this address (group_vars: alloy_otlp_address). A dummy interface exists from boot on, before
 # Alloy starts, and does not depend on Docker or Coolify networks.
 - name: Alloy | dummy interface for the OTLP receiver

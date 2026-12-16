@@ -1,0 +1,18 @@
+# Managed by Ansible (roles/alloy). Queue state of pg-boss in the app database, read through
+# monitoring.pgboss_stats() (roles/db_monitor): counts only, never job data. No pg-boss schema: no rows, no series.
+# Contract: specs/11-app-services/contracts/queue-telemetry.md.
+pgboss:
+  query: "SELECT queue, state, jobs, oldest_seconds FROM monitoring.pgboss_stats()"
+  metrics:
+    - queue:
+        usage: "LABEL"
+        description: "pg-boss queue name"
+    - state:
+        usage: "LABEL"
+        description: "created, retry, active, or failed_1h (failed in the last hour)"
+    - jobs:
+        usage: "GAUGE"
+        description: "Jobs of the queue in this state"
+    - oldest_seconds:
+        usage: "GAUGE"
+        description: "Age of the oldest job in this state, in seconds"
