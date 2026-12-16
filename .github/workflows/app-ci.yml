@@ -203,15 +203,17 @@ jobs:
           export COMPOSE_FILE="docker-compose.yml:$RUNNER_TEMP/ci-override.yml:$RUNNER_TEMP/ci-bad.yml"
           docker compose up -d --no-deps next
           id="$(docker compose ps -q next)"
-          code=0
-          for _ in $(seq 60); do
-            code="$(docker inspect -f '{{.State.ExitCode}}' "$id")"
-            [ "$code" != 0 ] && break
+          # The service may retry the database for a while before it gives up, and its restart policy can start it
+          # again at once: a non-zero exit or any restart counts.
+          failed=0
+          for _ in $(seq 150); do
+            read -r status code restarts < <(docker inspect -f '{{.State.Status}} {{.State.ExitCode}} {{.RestartCount}}' "$id")
+            if [ "$restarts" -gt 0 ] || { [ "$status" = exited ] && [ "$code" != 0 ]; }; then failed=1; break; fi
             sleep 2
           done
-          echo "exit code: $code"
-          [ "$code" != 0 ]
+          echo "status: $status, exit code: $code, restarts: $restarts"
           docker compose rm -sf next
+          [ "$failed" = 1 ]
 
       - name: Start the services
         if: steps.mode.outputs.compose == 'true'
