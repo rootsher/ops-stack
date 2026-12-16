@@ -162,7 +162,8 @@ prometheus.remote_write "cloud" {
 // ---- Logs: the systemd journal, which also holds container logs (Docker journald driver) ----
 
 // source=container when the entry has CONTAINER_NAME. Docker's journald driver sets PRIORITY
-// to info for stdout and err for stderr, so level only separates those two for containers.
+// to info for stdout and err for stderr. That is only the fallback for containers: the real level
+// comes from the message in loki.process "container_level" below.
 // unit and container become structured metadata below, never labels.
 loki.relabel "journal" {
 	forward_to = []
@@ -199,7 +200,50 @@ loki.source.journal "vps" {
 	max_age       = "12h"
 	labels        = {app = {{ app_name | to_json }}, job = "vps"}
 	relabel_rules = loki.relabel.journal.rules
-	forward_to    = [loki.process.journal.receiver]
+	forward_to    = [loki.process.container_level.receiver]
+}
+
+// stderr is not an error: PostgreSQL and WAL-G write every line to stderr, so journald says "error" for
+// all of it. The level of a container line comes from the line itself; no match or an unknown value keeps
+// the journald level. Formats and mapping: specs/3-container-log-levels/contracts/log-levels.md.
+// To add a format: one more stage.regex capturing content_level, and its values in the template.
+loki.process "container_level" {
+	forward_to = [loki.process.journal.receiver]
+
+	stage.match {
+		selector = `{source="container"}`
+
+		// PostgreSQL: "2026-12-16 09:44:33.983 GMT [29] LOG:  message"
+		stage.regex {
+			expression = `^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)? \S+ \[\d+\] (?P<content_level>[A-Z0-9]+):  `
+		}
+
+		// WAL-G: "INFO: 2026/12/16 09:41:19.419363 message"
+		stage.regex {
+			expression = `^(?P<content_level>INFO|WARNING|ERROR): \d{4}/`
+		}
+
+		// The Alloy template below is Go template syntax, not Jinja2.
+		{% raw %}
+		stage.template {
+			source   = "level"
+			template = `
+{{- $l := ToLower (printf "%v" (or .content_level "")) -}}
+{{- if or (eq $l "debug1") (eq $l "debug2") (eq $l "debug3") (eq $l "debug4") (eq $l "debug5") -}}debug
+{{- else if or (eq $l "log") (eq $l "info") (eq $l "detail") (eq $l "hint") (eq $l "statement") (eq $l "context") (eq $l "location") (eq $l "query") -}}info
+{{- else if eq $l "notice" -}}notice
+{{- else if eq $l "warning" -}}warning
+{{- else if eq $l "error" -}}error
+{{- else if or (eq $l "fatal") (eq $l "panic") -}}crit
+{{- else -}}{{ .level }}
+{{- end -}}`
+		}
+		{% endraw %}
+
+		stage.labels {
+			values = {level = ""}
+		}
+	}
 }
 
 loki.process "journal" {

@@ -24,7 +24,7 @@ Brak: rola `alloy` i testy offline już istnieją.
   `loki.echo`, dodać `loki.source.api` na 127.0.0.1 i wolnym porcie, uruchomić `alloy run`, wysłać
   próbki PostgreSQL i WAL-G z `contracts/log-levels.md` (strumień = etykieta `level` `info`/`error`,
   `source="container"`), porównać `level` z tabelą; brak binarki `alloy` = `skip`, brak komponentu = `FAIL`.
-- [ ] T002 [US1] Komponent `loki.process "container_level"` w
+- [X] T002 [US1] Komponent `loki.process "container_level"` w
   `ansible/roles/alloy/templates/config.alloy.j2`: `loki.source.journal "vps"` kieruje do niego, on do
   `loki.process.journal`; w `stage.match {source="container"}` regex PostgreSQL i WAL-G do pola
   `content_level` (data-model.md: `content_level`), `stage.template` z mapowaniem z kontraktu i powrotem
