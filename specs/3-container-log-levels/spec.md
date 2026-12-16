@@ -31,7 +31,7 @@ Grafanie sprawdzić poziom obu linii.
 2. **Given** celowo błędne zapytanie SQL, **When** linia `ERROR` PostgreSQL trafia do Grafany,
    **Then** ma poziom `error`.
 3. **Given** linia PostgreSQL `WARNING`, **When** trafia do Grafany, **Then** ma poziom `warning`;
-   linia `NOTICE` ma `notice`; `INFO` ma `info`; `FATAL` i `PANIC` mają `critical`.
+   linia `NOTICE` ma `notice`; `INFO` ma `info`; `FATAL` i `PANIC` mają `crit`.
 4. **Given** linia WAL-G zaczynająca się od `INFO:`, **When** trafia do Grafany, **Then** ma poziom
    `info`; `WARNING:` daje `warning`, `ERROR:` daje `error`.
 
@@ -100,12 +100,12 @@ logów na `demo` przed zmianą i po niej.
   poziom w jednym z trzech formatów: PostgreSQL (poziom po znaczniku czasu i identyfikatorze
   procesu), WAL-G (poziom z dwukropkiem na początku linii), JSON z polem `level`.
 - **FR-002**: Poziomy MUST być mapowane na istniejący zestaw wartości: `debug`, `info`, `notice`,
-  `warning`, `error`, `critical`. PostgreSQL: `DEBUG1`-`DEBUG5` → `debug`, `LOG`/`INFO` → `info`,
-  `NOTICE` → `notice`, `WARNING` → `warning`, `ERROR` → `error`, `FATAL`/`PANIC` → `critical`.
+  `warning`, `error`, `crit`. PostgreSQL: `DEBUG1`-`DEBUG5` → `debug`, `LOG`/`INFO` → `info`,
+  `NOTICE` → `notice`, `WARNING` → `warning`, `ERROR` → `error`, `FATAL`/`PANIC` → `crit`.
   WAL-G: `INFO` → `info`, `WARNING` → `warning`, `ERROR` → `error`. JSON: `trace`/`debug` → `debug`,
   `info` → `info`, `notice` → `notice`, `warn`/`warning` → `warning`, `error` → `error`,
-  `fatal`/`critical` → `critical`; liczbowe w konwencji pino 10/20 → `debug`, 30 → `info`, 40 →
-  `warning`, 50 → `error`, 60 → `critical`.
+  `fatal`/`critical` → `crit`; liczbowe w konwencji pino 10/20 → `debug`, 30 → `info`, 40 →
+  `warning`, 50 → `error`, 60 → `crit`.
 - **FR-003**: Linie kontenerów bez rozpoznawalnego poziomu MUST zachować poziom z priorytetu
   journald, jak dziś.
 - **FR-004**: Logi systemowe (`source="system"`) MUST zachować dzisiejsze zachowanie bez zmian.
@@ -122,7 +122,7 @@ logów na `demo` przed zmianą i po niej.
 
 - **Linia logu kontenera**: treść, strumień (stdout/stderr widoczny jako priorytet journald), nazwa
   kontenera (metadane), poziom (etykieta).
-- **Poziom**: jedna z wartości `debug`, `info`, `notice`, `warning`, `error`, `critical`.
+- **Poziom**: jedna z wartości `debug`, `info`, `notice`, `warning`, `error`, `crit`.
 
 ## Success Criteria *(mandatory)*
 
@@ -137,6 +137,8 @@ logów na `demo` przed zmianą i po niej.
 
 ## Assumptions
 
+- Najwyższy poziom nazywa się `crit`, nie `critical`: tak nazywa go journald w logach systemowych, więc oba
+  źródła mają jeden słownik wartości (issue wymieniało `critical`).
 - Linie pomocnicze PostgreSQL (`DETAIL`, `HINT`, `STATEMENT`, `CONTEXT`, `LOCATION`) dostają `info`:
   należą do linii głównej, której poziom niesie informację o błędzie; filtr na `error` znajdzie linię
   główną.
