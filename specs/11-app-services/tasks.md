@@ -7,7 +7,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Przypiąć obraz Caddy (tag i digest) dla zaślepki i bramy w `ansible/group_vars/all.yml`; ten sam tag w `app-template/Dockerfile` (cel `gateway`)
+- [X] T001 Przypiąć obraz Caddy (tag i digest) dla zaślepki i bramy w `ansible/roles/coolify_server/defaults/main.yml` (obok obrazu Traefika); ten sam tag w `app-template/Dockerfile` (cel `gateway`)
 
 ## Phase 2: Zaślepka na VPS (US2, przed przejściem na compose)
 
@@ -15,9 +15,9 @@
 
 **Test niezależny**: krok 1 z `quickstart.md`.
 
-- [ ] T002 [US2] Strona i konfiguracja zaślepki w `ansible/roles/coolify_server/files/placeholder/{Caddyfile,index.html}` (503, `Retry-After: 15`, `Cache-Control: no-store`, nie root, bez zasobów zewnętrznych)
-- [ ] T003 [US2] Usługa `ops-stack-placeholder` w `ansible/roles/coolify_server/templates/proxy-compose.yml.j2`, plik dynamiczny `templates/placeholder-dynamic.yaml.j2`, kopiowanie plików w `tasks/proxy.yml` (zmiana plików bez restartu proxy, gdy compose bez zmian)
-- [ ] T004 [US2] Sprawdzenia renderu (compose proxy, router `priority: 1`, nagłówki) w `ansible/tests/offline.sh`
+- [X] T002 [US2] Strona i konfiguracja zaślepki w `ansible/roles/coolify_server/files/placeholder/{Caddyfile,index.html}` (503, `Retry-After: 15`, `Cache-Control: no-store`, nie root, bez zasobów zewnętrznych)
+- [X] T003 [US2] Usługa `ops-stack-placeholder` w `ansible/roles/coolify_server/templates/proxy-compose.yml.j2`, plik dynamiczny `templates/placeholder-dynamic.yaml.j2`, kopiowanie plików w `tasks/proxy.yml` (zmiana plików bez restartu proxy, gdy compose bez zmian)
+- [X] T004 [US2] Sprawdzenia renderu (compose proxy, router `priority: 1`, nagłówki) w `ansible/tests/offline.sh`
 
 ## Phase 3: Szablon z usługami (US1, US3, US4)
 
