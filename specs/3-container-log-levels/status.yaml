@@ -3,5 +3,8 @@ category: infrastructure
 mode: manual
 stage: planned
 approvals:
-  plan: pending
+  plan: approved
+plan_approved_by: 4412263+rootsher@users.noreply.github.com
+plan_approved_at: 2026-12-16
+plan_approved_commit: fbf3d30e87eee397771d54206725b8a89d660754
 issue: 3
