@@ -11,14 +11,15 @@ Priorytet journald, bez zmian.
 
 ## Logi kontenerów (`source="container"`)
 
-Pierwszy pasujący format wyznacza poziom; brak dopasowania lub nieznana wartość = priorytet journald
+Formaty się nie nakładają (cyfra, słowo wielkimi literami, `{` na początku). Mapowanie jest wspólne dla
+wszystkich formatów, więc np. `"level":"panic"` w JSON też daje `crit`. Pierwszy pasujący format wyznacza poziom; brak dopasowania lub nieznana wartość = priorytet journald
 (stdout `info`, stderr `error`).
 
 | Format | Rozpoznanie | Mapowanie |
 |---|---|---|
 | PostgreSQL | `<data> <czas> <strefa> [<pid>] POZIOM:  ` na początku linii | `DEBUG1`-`DEBUG5` → `debug`; `LOG`, `INFO`, `DETAIL`, `HINT`, `STATEMENT`, `CONTEXT`, `LOCATION`, `QUERY` → `info`; `NOTICE` → `notice`; `WARNING` → `warning`; `ERROR` → `error`; `FATAL`, `PANIC` → `crit` |
 | WAL-G | `INFO:`, `WARNING:`, `ERROR:` i data `RRRR/` na początku linii | `info`, `warning`, `error` |
-| JSON | linia zaczyna się od `{`, pole `level` (wielkość liter bez znaczenia) | `trace`, `debug`, 10, 20 → `debug`; `info`, 30 → `info`; `notice` → `notice`; `warn`, `warning`, 40 → `warning`; `error`, 50 → `error`; `fatal`, `critical`, 60 → `crit` |
+| JSON | linia zaczyna się od `{` (po ewentualnych spacjach), pole `level` (wielkość liter bez znaczenia) | `trace`, `debug`, 10, 20 → `debug`; `info`, 30 → `info`; `notice` → `notice`; `warn`, `warning`, 40 → `warning`; `error`, 50 → `error`; `fatal`, `critical`, 60 → `crit` |
 
 ## Próbki testowe (wejście → oczekiwany `level`)
 

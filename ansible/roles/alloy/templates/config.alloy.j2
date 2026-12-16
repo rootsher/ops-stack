@@ -207,7 +207,8 @@ loki.source.journal "vps" {
 // all of it. The level of a container line comes from the line itself; no match or an unknown value keeps
 // the journald level. Formats and mapping: specs/3-container-log-levels/contracts/log-levels.md.
 // JSON lines (first character `{`) give the level from their `level` field, a word or a pino number.
-// To add a format: one more stage capturing content_level, and its values in the template.
+// To add a format: one more stage capturing content_level, and its values in the template. The formats must not
+// overlap (they start with a digit, a capital word or "{"): a later stage would overwrite an earlier capture.
 loki.process "container_level" {
 	forward_to = [loki.process.journal.receiver]
 
@@ -246,7 +247,7 @@ loki.process "container_level" {
 {{- else if or (eq $l "warning") (eq $l "warn") (eq $l "40") -}}warning
 {{- else if or (eq $l "error") (eq $l "50") -}}error
 {{- else if or (eq $l "fatal") (eq $l "panic") (eq $l "critical") (eq $l "60") -}}crit
-{{- else -}}{{ .level }}
+{{- else -}}{{ or .level "" }}
 {{- end -}}`
 		}
 		{% endraw %}

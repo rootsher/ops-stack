@@ -68,6 +68,8 @@ uv run ansible-playbook new-app.yml -l demo
   `docker` group or root, because the Docker socket is root.
 - The container name changes on every deploy, so it goes into the entry's metadata. As a label it would create an
   unbounded number of streams.
+- Container log `level` comes from the line (PostgreSQL, WAL-G, JSON `level`), not from stdout/stderr; the
+  journald priority is only the fallback. Mapping and test samples: `specs/3-container-log-levels/contracts/log-levels.md`.
 - Changing `daemon.json` restarts Docker. Only `live-restore: true` keeps the app's containers through that restart.
   Do not remove it.
 - Metrics: host (`node`), the proxy (`traefik`) and PostgreSQL (`postgres`), no per-container metrics: one app per

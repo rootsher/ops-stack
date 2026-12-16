@@ -16,7 +16,8 @@ stderr, so nearly every database line on `demo` was `error`, including checkpoin
   `loki.process "journal"`. It runs only for `source="container"` and sets `level` from the line content when the line
   has a recognised level:
   - PostgreSQL lines with the default `log_line_prefix` of the image (timestamp, process id, then the level);
-  - WAL-G lines starting with `INFO:`, `WARNING:` or `ERROR:` followed by a date;
+  - WAL-G lines starting with `INFO:`, `WARNING:` or `ERROR:` followed by a date (any program writing that prefix is
+    read the same way);
   - JSON lines with a `level` field, including numeric pino levels.
 - Levels use journald's vocabulary: `debug`, `info`, `notice`, `warning`, `error`, `crit`. The highest level is `crit`,
   as journald names it, not `critical`.
