@@ -1,0 +1,28 @@
+# Managed by Ansible (roles/coolify_server). The deploy placeholder: Traefik sends a request here only when no app
+# router matches, that is while the app's containers are being replaced. Every request gets 503 and the same page.
+{
+	admin off
+	auto_https off
+	persist_config off
+	log default {
+		output stderr
+		level ERROR
+	}
+}
+
+:8080 {
+	root * /etc/caddy
+	# Any method gets the page: file_server itself only answers GET and HEAD.
+	method GET
+	rewrite * /index.html
+	header {
+		Cache-Control "no-store"
+		Retry-After "15"
+		-Server
+		-Last-Modified
+		-Etag
+	}
+	file_server {
+		status 503
+	}
+}

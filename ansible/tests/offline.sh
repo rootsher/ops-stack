@@ -133,6 +133,43 @@ else
   skip "alloy validate" "no alloy binary on PATH"
 fi
 
+# ---- 4a. proxy compose and the deploy placeholder (specs/11-app-services/contracts/placeholder.md) ----
+render_cs() { # template, output
+  ansible alpha -i inventory.sh -c local -m ansible.builtin.template \
+    -e "@$TMP/ops-stack.yml" -e "@roles/coolify_server/defaults/main.yml" -e "@group_vars/all.yml" \
+    -a "src=$W/roles/coolify_server/templates/$1 dest=$2" >"$TMP/render-cs.out" 2>&1
+}
+if render_cs proxy-compose.yml.j2 "$TMP/proxy.yml" && render_cs placeholder-dynamic.yaml.j2 "$TMP/placeholder.yaml"; then
+  why=""
+  "$PY" - "$TMP/proxy.yml" "$TMP/placeholder.yaml" "$W/roles/coolify_server/files/placeholder/Caddyfile" \
+    >"$TMP/placeholder.out" 2>&1 <<'PY' || why+="$(tail -n 1 "$TMP/placeholder.out"); "
+import re, sys, yaml
+proxy = yaml.safe_load(open(sys.argv[1]))
+dyn = yaml.safe_load(open(sys.argv[2]))
+caddy = open(sys.argv[3]).read()
+p = proxy["services"]["placeholder"]
+assert p["container_name"] == "ops-stack-placeholder", "placeholder container name"
+assert re.search(r"@sha256:[0-9a-f]{64}$", p["image"]), "placeholder image not pinned by digest"
+assert "ports" not in p, "placeholder publishes ports"
+assert p["user"] != "0" and not p["user"].startswith("0:"), "placeholder runs as root"
+assert p.get("read_only") is True and "ALL" in p.get("cap_drop", []), "placeholder not locked down"
+assert p["networks"] == ["coolify"], "placeholder not on the coolify network only"
+assert all(v.endswith(":ro") for v in p["volumes"]), "placeholder volume writable"
+routers = dyn["http"]["routers"]
+assert {r["entryPoints"][0] for r in routers.values()} == {"http", "https"}, "placeholder entrypoints"
+assert all(r["priority"] == 1 for r in routers.values()), "placeholder priority is not 1"
+assert all(r["rule"] == "HostRegexp(`.+`)" for r in routers.values()), "placeholder rule"
+url = dyn["http"]["services"]["ops-stack-placeholder"]["loadBalancer"]["servers"][0]["url"]
+assert url == "http://ops-stack-placeholder:8080", "placeholder service url"
+assert "status 503" in caddy and 'Retry-After "15"' in caddy and 'Cache-Control "no-store"' in caddy, "placeholder response"
+assert re.search(r"^\s*method GET", caddy, re.M), "placeholder answers only GET"
+PY
+  grep -qE 'https?://' "$W/roles/coolify_server/files/placeholder/index.html" && why+="placeholder page loads external resources; "
+  [[ -z "$why" ]] && pass "placeholder: pinned, unprivileged, priority 1 on http and https, 503 page" || fail "placeholder" "$why"
+else
+  fail "proxy compose and placeholder render" "$(last "$TMP/render-cs.out")"
+fi
+
 # ---- 4b. backup scripts and the encryption key (tests/app-backup.sh needs root and Docker, so it is not run here) ----
 B="$W/roles/backup/files"; why=""
 for f in app-backup walg archive-wal init-app-role.sh; do bash -n "$B/$f" 2>/dev/null || why+="$f syntax; "; done

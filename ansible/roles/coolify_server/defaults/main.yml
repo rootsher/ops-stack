@@ -14,3 +14,10 @@ coolify_server_proxy_retries: 24
 # upgrading Coolify (bootstrap/helpers/proxy.php, generateDefaultProxyConfiguration).
 coolify_server_proxy_compose_path: /data/coolify/proxy/docker-compose.yml
 coolify_server_traefik_image: traefik:v3.8
+
+# Deploy placeholder (files/placeholder, templates/placeholder-dynamic.yaml.j2): a Caddy container next to the
+# proxy that answers 503 while the app's containers are replaced. Tag and index digest from Docker Hub.
+coolify_server_placeholder_image: docker.io/library/caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+coolify_server_placeholder_name: ops-stack-placeholder
+coolify_server_placeholder_dir: /data/coolify/proxy/placeholder
+coolify_server_placeholder_dynamic_path: /data/coolify/proxy/dynamic/ops-stack-placeholder.yaml

@@ -1,0 +1,22 @@
+# Managed by Ansible (roles/coolify_server). The deploy placeholder: priority 1, so the routers Coolify generates
+# from the app's labels (priority = rule length) always win while the app runs.
+http:
+  routers:
+    ops-stack-placeholder-http:
+      rule: "HostRegexp(`.+`)"
+      priority: 1
+      entryPoints:
+        - http
+      service: ops-stack-placeholder
+    ops-stack-placeholder-https:
+      rule: "HostRegexp(`.+`)"
+      priority: 1
+      entryPoints:
+        - https
+      tls: {}
+      service: ops-stack-placeholder
+  services:
+    ops-stack-placeholder:
+      loadBalancer:
+        servers:
+          - url: "http://{{ coolify_server_placeholder_name }}:8080"
