@@ -98,6 +98,86 @@ if [[ $loaded == t && $(qa "select has_schema_privilege('monitor', 'monitoring',
   echo "monitoring schema granted"
 fi
 
+# ---- queue statistics: numbers only, so that `monitor` never reads the app's tables ----
+# The function is owned by pgboss_stats, a role without login or privileges of its own: it can read pgboss.job and
+# nothing else. Never by postgres: the app role owns the pgboss schema, its table, view, type and casts, so anything
+# the function touches there can run app code with the rights of the function's owner (a view or a cast in place of
+# the table). tests/pgboss-stats.sh checks that app code inside the function runs as pgboss_stats.
+# monitoring.pgboss_stats() counts pg-boss jobs per queue and state, live from pgboss.job (the table may appear after
+# the function exists, hence dynamic SQL). Jobs not yet due (start_after in the future) are not "waiting". Completed
+# and cancelled rows are never touched. tests/pgboss-stats.sh extracts the text between the two marker lines below and
+# runs exactly that, with -v ver=...; the version marker is a hash of that text, so editing it reinstalls the function.
+pgboss_sql=$(
+  cat <<'SQL'
+-- begin pgboss_stats
+do $r$
+begin
+  if not exists (select from pg_catalog.pg_roles where rolname = 'pgboss_stats') then
+    create role pgboss_stats nologin nosuperuser nocreatedb nocreaterole noinherit noreplication nobypassrls;
+  end if;
+end
+$r$;
+create or replace function monitoring.pgboss_stats()
+  returns table(queue text, state text, jobs bigint, oldest_seconds bigint)
+  language plpgsql stable security definer
+  set search_path = pg_catalog
+as $fn$
+begin
+  if pg_catalog.to_regclass('pgboss.job') is null then
+    return;
+  end if;
+  return query execute $q$
+    select j.name::pg_catalog.text,
+           j.state::pg_catalog.text,
+           pg_catalog.count(*)::pg_catalog.int8,
+           coalesce(pg_catalog.floor(pg_catalog.date_part('epoch', pg_catalog.now() - pg_catalog.min(
+             case when j.state = 'active' then j.started_on
+                  else greatest(j.created_on, j.start_after) end)))::pg_catalog.int8, 0)
+      from pgboss.job j
+     where j.state = 'active'
+        or (j.state in ('created', 'retry') and j.start_after <= pg_catalog.now())
+     group by 1, 2
+    union all
+    select j.name::pg_catalog.text,
+           'failed_1h'::pg_catalog.text,
+           pg_catalog.count(*)::pg_catalog.int8,
+           0::pg_catalog.int8
+      from pgboss.job j
+     where j.state = 'failed'
+       and j.completed_on > pg_catalog.now() - interval '1 hour'
+     group by 1
+  $q$;
+end
+$fn$;
+alter function monitoring.pgboss_stats() owner to pgboss_stats;
+revoke all on function monitoring.pgboss_stats() from public;
+grant execute on function monitoring.pgboss_stats() to monitor;
+comment on function monitoring.pgboss_stats() is :'ver';
+-- end pgboss_stats
+SQL
+)
+want_ver="pgboss_stats $(sha256sum <<<"$pgboss_sql" | cut -c1-16)"
+have_ver=$(qa "select coalesce(obj_description(p, 'pg_proc'), '') || case when has_function_privilege('monitor', p, 'execute') then '' else ' nogrant' end || case when (select proowner::regrole::text from pg_proc where oid = p) = 'pgboss_stats' then '' else ' owner' end from (select to_regprocedure('monitoring.pgboss_stats()') as p) s")
+if [[ $have_ver != "$want_ver" ]]; then
+  qa "create schema if not exists monitoring authorization postgres" >/dev/null
+  qa "grant usage on schema monitoring to monitor" >/dev/null
+  sql "$db" psql -XAtq -1 -v ON_ERROR_STOP=1 -v "ver=$want_ver" -U postgres -d "$dbname" <<<"$pgboss_sql" >/dev/null
+  echo "pgboss_stats installed"
+fi
+# Read access for the function's owner, once pg-boss has created its table (and again if a migration recreates it).
+pgboss_grants=$(
+  cat <<'SQL'
+-- begin pgboss_grants
+grant usage on schema pgboss to pgboss_stats;
+grant select on pgboss.job to pgboss_stats;
+-- end pgboss_grants
+SQL
+)
+if [[ $(qa "select pg_catalog.to_regclass('pgboss.job') is not null and not pg_catalog.has_table_privilege('pgboss_stats', 'pgboss.job', 'select')") == t ]]; then
+  sql "$db" psql -XAtq -1 -v ON_ERROR_STOP=1 -U postgres -d "$dbname" <<<"$pgboss_grants" >/dev/null
+  echo "pgboss_stats granted"
+fi
+
 # ---- address for Alloy: the container's IP changes when Coolify recreates it ----
 ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$db" | awk '{print $1}')
 [[ -n $ip ]] || die "the database container has no IP address"

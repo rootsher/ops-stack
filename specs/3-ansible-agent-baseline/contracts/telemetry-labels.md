@@ -6,8 +6,8 @@ Z tych nazw korzysta dashboard. Ich zmiana wymaga zmiany `grafana/app-dashboard.
 |---|---|---|
 | metryki hosta | `app`, `job="node"`, `instance` (nazwa apki) | - |
 | metryki proxy (Traefik) | `app`, `job="traefik"`, `instance` (nazwa apki), stałe `app_url` i `app_repo` | - |
-| metryki PostgreSQL | `app`, `job="postgres"`, `instance` (nazwa apki) | - |
-| trace'y (Tempo) | atrybut zasobu `service.name` = nazwa apki, `service.namespace="apps"` | - |
+| metryki PostgreSQL | `app`, `job="postgres"`, `instance` (nazwa apki); `pgboss_*`: też `queue` i `state` (specs/11-app-services) | - |
+| trace'y (Tempo) | atrybut zasobu `service.name` = nazwa apki, `service.namespace="apps"`, `app.role` (usługa apki) | - |
 | logi | `app`, `job="vps"`, `source` = `container` albo `system`, `level` | `unit`, `container` |
 
 - Access log proxy to logi kontenera `coolify-proxy` (JSON, jedna linia na żądanie).

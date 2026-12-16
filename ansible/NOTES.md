@@ -12,7 +12,9 @@ uv run ansible-playbook baseline.yml -l demo   # one app
 uv run ansible-playbook baseline.yml           # all apps
 ```
 
-A new app, after `baseline.yml` (repository, DNS, Coolify, database, webhook, first deploy; always exactly one app):
+A new app, after `baseline.yml` (repository, DNS, Coolify, database, webhook, first deploy; always exactly one app).
+The app is a Docker Compose application: `docker-compose.yml` in its repository with a service `web`. An app that
+still builds from a Dockerfile is switched in place (no deletion); the repository must already have the file:
 
 ```bash
 uv run ansible-playbook new-app.yml -l demo
@@ -69,7 +71,7 @@ uv run ansible-playbook new-app.yml -l demo
 - Changing `daemon.json` restarts Docker. Only `live-restore: true` keeps the app's containers through that restart.
   Do not remove it.
 - Metrics: host (`node`), the proxy (`traefik`) and PostgreSQL (`postgres`), no per-container metrics: one app per
-  VPS, a limit of 1000 series (about 470 on `demo`). `pg_stat_statements` reports only the 20 statements with the most
+  VPS, a limit of 1000 series (about 790 on `demo` with the app services). `pg_stat_statements` reports only the 20 statements with the most
   time, and none of the `monitor` and `postgres` roles.
 - Traces: Alloy receives OTLP over HTTP on `169.254.77.1:4318`, an address on the dummy interface `otlp0`
   (`alloy_otlp_address`), and forwards to the Grafana Cloud OTLP gateway. App containers reach it through their
@@ -102,6 +104,12 @@ uv run ansible-playbook new-app.yml -l demo
 - Coolify itself starts a `coolify-sentinel` container on the VPS (charts in the panel) and has no switch for it;
   deleted, it comes back. It cannot reach the Coolify panel, so it only logs errors. Alloy drops its logs.
 - `new-app.yml` deletes nothing and checks everything before its first write. Add new checks to `preflight.yml`.
+- Compose application (`roles/new_app/defaults`: file, service `web`, port 3000): Coolify rejects `domains` for it, sets
+  `ports_exposes` itself and takes healthchecks from the compose file. It stores the address without the port (the port
+  is hidden in `domain_port_overrides`) and takes `docker_compose_domains` by PATCH only after it has read the compose
+  file, which happens at deploy time. So a switch is: PATCH build pack, deploy, PATCH address, deploy. A run cut off
+  after the address was set but before the last deployment succeeds on rerun without deploying: deploy from the panel.
+  An application with another build pack, file or address is refused, never overwritten.
 - Superuser `postgres`: its password is drawn by Coolify and nobody knows it (the token has no `read:sensitive`).
   Ansible never sets it. Role `app`: its password is drawn by Ansible and stored in Coolify (`APP_DB_PASSWORD`,
   `DATABASE_URL`). It changes only before the database's first start, because the role script runs once then.

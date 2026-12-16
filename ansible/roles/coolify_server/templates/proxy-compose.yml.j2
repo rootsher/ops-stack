@@ -64,3 +64,25 @@ services:
       - traefik.enable=false
       - coolify.managed=true
       - coolify.proxy=true
+  # Deploy placeholder (ops-stack): Traefik reaches it by name over the coolify network; no host ports.
+  placeholder:
+    container_name: '{{ coolify_server_placeholder_name }}'
+    image: '{{ coolify_server_placeholder_image }}'
+    restart: unless-stopped
+    user: '65534:65534'
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - 'no-new-privileges:true'
+    environment:
+      - XDG_CONFIG_HOME=/tmp
+      - XDG_DATA_HOME=/tmp
+    tmpfs:
+      - /tmp
+    networks:
+      - coolify
+    volumes:
+      - '{{ coolify_server_placeholder_dir }}:/etc/caddy:ro'
+    labels:
+      - traefik.enable=false

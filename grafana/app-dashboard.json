@@ -747,7 +747,7 @@
       },
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(traefik_service_request_duration_seconds_bucket{app=\"$app\",job=\"traefik\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(traefik_service_request_duration_seconds_bucket{app=\"$app\",job=\"traefik\",code!=\"101\"}[$__rate_interval])))",
           "interval": "1m",
           "refId": "A",
           "datasource": {
@@ -755,7 +755,8 @@
             "uid": "${metrics}"
           }
         }
-      ]
+      ],
+      "description": "Estimated from histogram buckets (25 ms to 10 s). WebSocket connections (status 101) are left out: each lasts as long as the connection."
     },
     {
       "id": 17,
@@ -822,7 +823,7 @@
       "options": {},
       "targets": [
         {
-          "expr": "histogram_quantile(0.5, sum by (le) (rate(traefik_service_request_duration_seconds_bucket{app=\"$app\",job=\"traefik\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(traefik_service_request_duration_seconds_bucket{app=\"$app\",job=\"traefik\",code!=\"101\"}[$__rate_interval])))",
           "legendFormat": "p50",
           "interval": "1m",
           "refId": "A",
@@ -832,7 +833,7 @@
           }
         },
         {
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(traefik_service_request_duration_seconds_bucket{app=\"$app\",job=\"traefik\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(traefik_service_request_duration_seconds_bucket{app=\"$app\",job=\"traefik\",code!=\"101\"}[$__rate_interval])))",
           "legendFormat": "p95",
           "interval": "1m",
           "refId": "B",
@@ -842,7 +843,7 @@
           }
         },
         {
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(traefik_service_request_duration_seconds_bucket{app=\"$app\",job=\"traefik\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(traefik_service_request_duration_seconds_bucket{app=\"$app\",job=\"traefik\",code!=\"101\"}[$__rate_interval])))",
           "legendFormat": "p99",
           "interval": "1m",
           "refId": "C",
@@ -852,7 +853,7 @@
           }
         }
       ],
-      "description": "Estimated from histogram buckets (25 ms to 10 s)."
+      "description": "Estimated from histogram buckets (25 ms to 10 s). WebSocket connections (status 101) are left out: each lasts as long as the connection."
     },
     {
       "id": 19,
@@ -1102,7 +1103,7 @@
       },
       "targets": [
         {
-          "expr": "topk(20, quantile_over_time(0.95, {app=\"$app\",job=\"vps\",source=\"container\"} | container=\"coolify-proxy\" | json | entryPointName=\"https\" | unwrap Duration [$__range]) by (RequestMethod, RequestPath)) / 1e9",
+          "expr": "topk(20, quantile_over_time(0.95, {app=\"$app\",job=\"vps\",source=\"container\"} | container=\"coolify-proxy\" | json | entryPointName=\"https\" | DownstreamStatus!=\"101\" | unwrap Duration [$__range]) by (RequestMethod, RequestPath)) / 1e9",
           "queryType": "instant",
           "legendFormat": "",
           "refId": "A",
@@ -1132,7 +1133,8 @@
             }
           }
         }
-      ]
+      ],
+      "description": "WebSocket connections (status 101) are left out: each lasts as long as the connection."
     },
     {
       "id": 21,
@@ -2008,6 +2010,442 @@
       "description": "One entry per hour. status=fail names the reason: wal, base, dump, storage, db (database stopped or ambiguous) or busy (another app-backup command, e.g. a restore). No entries: the backup timer does not run."
     },
     {
+      "id": 33,
+      "type": "stat",
+      "title": "Jobs waiting",
+      "description": "Jobs ready to run and not taken yet, all queues (pg-boss, read from the database).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 96,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          },
+          "expr": "sum(pgboss_jobs{app=\"$app\",job=\"postgres\",state=~\"created|retry\"})",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 34,
+      "type": "stat",
+      "title": "Oldest waiting job",
+      "description": "Grows when no worker takes jobs, for example while the worker is stopped.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 96,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          },
+          "expr": "max(pgboss_oldest_seconds{app=\"$app\",job=\"postgres\",state=~\"created|retry\"})",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 35,
+      "type": "stat",
+      "title": "Jobs running",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 96,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          },
+          "expr": "sum(pgboss_jobs{app=\"$app\",job=\"postgres\",state=\"active\"})",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 36,
+      "type": "stat",
+      "title": "Jobs failed (1 h)",
+      "description": "Jobs that failed for good (no retries left) in the last hour.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 96,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          },
+          "expr": "sum(pgboss_jobs{app=\"$app\",job=\"postgres\",state=\"failed_1h\"})",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      }
+    },
+    {
+      "id": 37,
+      "type": "timeseries",
+      "title": "Waiting jobs by queue",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 100,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          },
+          "expr": "sum by (queue) (pgboss_jobs{app=\"$app\",job=\"postgres\",state=~\"created|retry\"})",
+          "legendFormat": "{{queue}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 38,
+      "type": "timeseries",
+      "title": "Oldest waiting job by queue",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 100,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          },
+          "expr": "max by (queue) (pgboss_oldest_seconds{app=\"$app\",job=\"postgres\",state=~\"created|retry\"})",
+          "legendFormat": "{{queue}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 39,
+      "type": "timeseries",
+      "title": "Finished jobs by queue and status",
+      "description": "From the worker's log line per finished job.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${logs}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 108,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${logs}"
+          },
+          "expr": "sum by (queue, status) (count_over_time({app=\"$app\",job=\"vps\",source=\"container\"} | json | msg=\"job\" [$__auto]))",
+          "legendFormat": "{{queue}} {{status}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 40,
+      "type": "timeseries",
+      "title": "Job duration p95 by queue",
+      "description": "",
+      "datasource": {
+        "type": "loki",
+        "uid": "${logs}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 108,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${logs}"
+          },
+          "expr": "quantile_over_time(0.95, {app=\"$app\",job=\"vps\",source=\"container\"} | json | msg=\"job\" | unwrap duration_ms [$__auto]) by (queue)",
+          "legendFormat": "{{queue}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 41,
+      "type": "timeseries",
+      "title": "Realtime connections",
+      "description": "From the realtime service's stats line, once a minute.",
+      "datasource": {
+        "type": "loki",
+        "uid": "${logs}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 116,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${logs}"
+          },
+          "expr": "max(max_over_time({app=\"$app\",job=\"vps\",source=\"container\"} | json | msg=\"realtime stats\" | unwrap connections [$__auto]))",
+          "legendFormat": "connections"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 42,
+      "type": "timeseries",
+      "title": "Realtime events per minute",
+      "description": "",
+      "datasource": {
+        "type": "loki",
+        "uid": "${logs}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 116,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${logs}"
+          },
+          "expr": "max(max_over_time({app=\"$app\",job=\"vps\",source=\"container\"} | json | msg=\"realtime stats\" | unwrap events_per_min [$__auto]))",
+          "legendFormat": "events"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
       "id": 10,
       "title": "Log lines by level",
       "type": "timeseries",
@@ -2017,7 +2455,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 96,
+        "y": 124,
         "w": 24,
         "h": 5
       },
@@ -2051,7 +2489,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 101,
+        "y": 129,
         "w": 24,
         "h": 14
       },

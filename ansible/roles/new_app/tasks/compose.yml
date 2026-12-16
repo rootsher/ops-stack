@@ -1,0 +1,36 @@
+---
+# Switches an existing application in place (no deletion: DATABASE_URL and the webhook secret stay). Preflight has
+# checked that the repository has the compose file. Coolify cannot take docker_compose_domains before it has read the
+# compose file (it answers 422 while docker_compose_raw is empty), and it reads the file only when it deploys. So:
+# switch the build pack, deploy once to load the file, set the address, deploy again (deploy.yml, forced).
+# Every step can be repeated, so a run cut off in the middle starts over here (state 'domains').
+- name: Compose | switch the build pack
+  ansible.builtin.include_tasks: coolify_api.yml
+  vars:
+    coolify_server_call:
+      method: PATCH
+      path: "/applications/{{ new_app_app_uuid }}"
+      write: true
+      body:
+        build_pack: dockercompose
+        docker_compose_location: "{{ new_app_compose_location }}"
+        connect_to_docker_network: true
+
+- name: Compose | deploy once so that Coolify reads the compose file
+  ansible.builtin.include_tasks: deploy_run.yml
+  vars:
+    new_app_deploy_force: true
+
+- name: Compose | set the address of the service
+  ansible.builtin.include_tasks: coolify_api.yml
+  vars:
+    coolify_server_call:
+      method: PATCH
+      path: "/applications/{{ new_app_app_uuid }}"
+      write: true
+      body:
+        docker_compose_domains: "{{ new_app_compose_domains_wanted }}"
+
+- name: Compose | the next deployment must start the service with its address
+  ansible.builtin.set_fact:
+    new_app_redeploy: true

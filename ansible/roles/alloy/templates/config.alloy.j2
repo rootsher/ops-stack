@@ -90,8 +90,10 @@ local.file "postgres_dsn" {
 
 prometheus.exporter.postgres "app" {
 	data_source_names        = [local.file.postgres_dsn.content]
-	disable_settings_metrics = true
-	enabled_collectors       = ["database", "locks", "long_running_transactions", "stat_database", "stat_statements"]
+	disable_settings_metrics   = true
+	enabled_collectors         = ["database", "locks", "long_running_transactions", "stat_database", "stat_statements"]
+	// pg-boss queue state through monitoring.pgboss_stats(): pgboss_jobs and pgboss_oldest_seconds by queue and state.
+	custom_queries_config_path = "/etc/alloy/pgboss-queries.yaml"
 
 	// The app's 20 statements with the most total time, text cut to 200 characters. pg_stat_statements keeps
 	// placeholders ($1) instead of values. The exporter's own and the superuser's (backups) statements are left out.

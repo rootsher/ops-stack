@@ -3,6 +3,34 @@
 # plus Prometheus metrics on 127.0.0.1 and JSON access logs. Coolify keeps the file in its own database and
 # rewrites it on every proxy start, so it is changed through the API, never on disk. The token cannot read the
 # stored copy (no read:sensitive); the file on the VPS is what Coolify last wrote, so it is compared instead.
+# The deploy placeholder's files go first, so a proxy restart below starts it with its configuration. Traefik
+# rereads the dynamic directory on its own; the placeholder container only needs a restart when its files change.
+- name: Coolify server | placeholder directory
+  ansible.builtin.file:
+    path: "{{ coolify_server_placeholder_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Coolify server | placeholder files
+  ansible.builtin.copy:
+    src: "placeholder/{{ item }}"
+    dest: "{{ coolify_server_placeholder_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [Caddyfile, index.html]
+  register: coolify_server_placeholder_files
+
+- name: Coolify server | placeholder router
+  ansible.builtin.template:
+    src: placeholder-dynamic.yaml.j2
+    dest: "{{ coolify_server_placeholder_dynamic_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+
 - name: Coolify server | proxy compose file on the VPS
   ansible.builtin.slurp:
     src: "{{ coolify_server_proxy_compose_path }}"
@@ -60,3 +88,34 @@
         fail_msg: >-
           The proxy of {{ app_name }} did not come back healthy with the new configuration
           ({{ coolify_server_proxy_state.stdout | default('') | truncate(120) }}): see Servers > Proxy in the Coolify panel
+
+# Changed files with an unchanged compose file: the running placeholder still serves the old ones. A missing
+# container (proxy not restarted yet) is left alone; the next proxy start creates it.
+- name: Coolify server | restart the placeholder after its files changed
+  ansible.builtin.command:
+    argv: [docker, restart, "{{ coolify_server_placeholder_name }}"]
+  register: coolify_server_placeholder_restart
+  changed_when: coolify_server_placeholder_restart.rc == 0
+  failed_when: false
+  when:
+    - coolify_server_placeholder_files is changed
+    - coolify_server_proxy_current == coolify_server_proxy_wanted
+
+- name: Coolify server | the placeholder runs
+  ansible.builtin.command:
+    argv: [docker, inspect, -f, "{{ '{{' }}.State.Status{{ '}}' }}", "{{ coolify_server_placeholder_name }}"]
+  register: coolify_server_placeholder_state
+  changed_when: false
+  failed_when: false
+  until: coolify_server_placeholder_state.stdout == 'running'
+  retries: "{{ coolify_server_proxy_retries }}"
+  delay: "{{ coolify_server_validation_delay }}"
+
+- name: Coolify server | placeholder is running
+  ansible.builtin.assert:
+    that: coolify_server_placeholder_state.stdout == 'running'
+    quiet: true
+    fail_msg: >-
+      The deploy placeholder of {{ app_name }} is not running ({{ coolify_server_placeholder_state.stdout | default('')
+      }} {{ coolify_server_placeholder_state.stderr | default('') | truncate(120) }}): docker logs {{
+      coolify_server_placeholder_name }} on the VPS

@@ -140,6 +140,9 @@
     loop_var: new_app_old_hook
     label: "{{ new_app_old_hook.id }}"
 
+# Compose app: Coolify rejects `domains` and sets ports_exposes itself, ignores health_check_* (the compose file has
+# the healthchecks) and autogenerate_domain. connect_to_docker_network puts every service on the network of the
+# database, which DATABASE_URL points at.
 - name: Coolify | create the application
   ansible.builtin.include_tasks: coolify_api.yml
   vars:
@@ -155,25 +158,13 @@
         private_key_uuid: "{{ new_app_key.uuid }}"
         git_repository: "git@github.com:{{ new_app_repo }}.git"
         git_branch: "{{ new_app_branch }}"
-        build_pack: dockerfile
-        ports_exposes: "3000"
-        domains: "https://{{ new_app_domain }}"
+        build_pack: dockercompose
+        docker_compose_location: "{{ new_app_compose_location }}"
+        docker_compose_domains: "{{ new_app_compose_domains_wanted }}"
+        connect_to_docker_network: true
         name: "{{ new_app_resource }}"
         is_auto_deploy_enabled: true
         instant_deploy: false
-        autogenerate_domain: false
-        health_check_enabled: true
-        health_check_type: http
-        health_check_scheme: http
-        health_check_method: GET
-        health_check_path: /api/health
-        health_check_host: 127.0.0.1
-        health_check_port: 3000
-        health_check_return_code: 200
-        health_check_start_period: "{{ new_app_health_start_period | int }}"
-        health_check_interval: "{{ new_app_health_interval | int }}"
-        health_check_retries: "{{ new_app_health_retries | int }}"
-        health_check_timeout: "{{ new_app_health_timeout | int }}"
   when: new_app_app | length == 0
 
 - name: Coolify | remember the application
@@ -347,3 +338,8 @@
       Database {{ new_app_db_resource }} is not running (HTTP {{ new_app_db_poll.status | default('?') }},
       status {{ (new_app_db_poll.json | default({})).status | default('unknown') }}); see the panel: {{ new_app_panel_url }}
   when: not new_app_db_running | bool
+
+# ---- an application that still builds from a Dockerfile (or half switched) ----
+- name: Coolify | switch the application to Docker Compose
+  ansible.builtin.include_tasks: compose.yml
+  when: new_app_compose_state in ['switch', 'domains']

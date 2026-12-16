@@ -121,6 +121,12 @@ sc_happy() { # US2.1: new app, all resources once; then the second run; then a s
   b="$(vcheck once | grep -E 'written|before the|last write|another repository' | tr '\n' ';')"
   [[ -z $a ]] && pass "new app: right names and settings (private repo, read-only deploy key, proxied A record, push-only JSON webhook, same secret both sides, DATABASE_URL runtime-only, DB not public)" || fail "new app: names and settings" "$a"
   [[ -z $b ]] && pass "new app: each resource created exactly once; DATABASE_URL and password before DB start; webhook secret in Coolify before the GitHub hook" || fail "new app: once and order" "$b"
+  jq -e '[.log[]|select(.write and .method=="POST" and .path=="/applications/private-deploy-key")|.body]|length==1 and (.[0]
+      | (has("domains")|not) and (has("ports_exposes")|not) and ([keys[]|select(startswith("health_check"))]|length==0)
+      and .build_pack=="dockercompose" and .docker_compose_location=="/docker-compose.yml" and .connect_to_docker_network==true
+      and .docker_compose_domains==[{name:"web",domain:"https://alpha-app.example.com:3000"}])' "$ST" >/dev/null \
+    && pass "new app: created as Docker Compose (compose file, service web at the app address and port 3000, network of the database; no top-level domain, port or healthcheck)" \
+    || fail "new app: the application was not created as Docker Compose" "$(jq -c '[.log[]|select(.write and .path=="/applications/private-deploy-key")|.body]' "$ST" | cut -c1-400)"
   [[ $(sshcalls) -ge 1 ]] && pass "new app: the baseline files were looked for on the VPS over ssh (FR-014)" || fail "new app: no ssh call, the files on the VPS were not checked"
   [[ $(J '.ready_hits') -ge 1 ]] && pass "new app: success only after the app address was asked (FR-008)" || fail "new app: ready address never asked"
   # FR-011: no secret in output at -vvv, none in gh's argv
@@ -345,6 +351,22 @@ sc_fake() { # the fake behaves like Coolify 4.7.10 where the database setup depe
   r="$(capi GET /databases/$du/storages)"; [[ $(echo "${r#* }" | jq -r '.file_storages[0]|"\(.fs_path) \(.mount_path) \(.is_directory)"') == "/opt/app-backup/mount /opt/app-backup true" ]] && pass "fake: a created storage shows up in GET storages" || fail "fake: storage not listed" "$r"
 }
 
+sc_fake_compose() { # the fake behaves like Coolify 4.7.10 for the compose fields (ApplicationsController::create_application / update_by_uuid)
+  seed '{"projects":[{"uuid":"p9","name":"x"}],"keys":[{"uuid":"k9","name":"k"}],"apps":[{"uuid":"a9","name":"x","build_pack":"dockerfile","project_uuid":"p9","server_uuid":"srv-alpha","git_repository":"git@github.com:example-owner/x.git"}]}'
+  local b='"project_uuid":"p9","server_uuid":"srv-alpha","environment_name":"production","private_key_uuid":"k9","git_repository":"git@github.com:example-owner/x.git","git_branch":"main","build_pack":"dockercompose"'
+  [[ $(capi POST /applications/private-deploy-key "{$b,\"domains\":\"https://x.example.com\"}" | cut -c1-3) == 422 ]] \
+    && pass "fake: top-level domains on a compose application are rejected (422)" || fail "fake: domains accepted for compose"
+  [[ $(capi POST /applications/private-deploy-key "{$b,\"docker_compose_domains\":[{\"name\":\"web\",\"domain\":\"https://x.example.com\",\"port\":3000}]}" | cut -c1-3) == 422 ]] \
+    && pass "fake: a field other than name, domain, redirect in docker_compose_domains is rejected (422)" || fail "fake: unknown docker_compose_domains field accepted"
+  [[ $(capi PATCH /applications/a9 '{"build_pack":"dockercompose","docker_compose_domains":[{"name":"web","domain":"https://x.example.com"}]}' | cut -c1-3) == 422 ]] \
+    && pass "fake: docker_compose_domains cannot be set before Coolify has read the compose file (422)" || fail "fake: domains set without compose file"
+  [[ $(capi PATCH /applications/a9 '{"build_pack":"dockercompose","docker_compose_location":"/docker-compose.yml","connect_to_docker_network":true}' | cut -c1-3) == 200 \
+    && $(capi PATCH /applications/a9 '{"domains":"https://x.example.com"}' | cut -c1-3) == 422 ]] \
+    && pass "fake: a build pack switch is accepted, then top-level domains are rejected (422)" || fail "fake: build pack switch or domains after it"
+  dump; [[ $(J '.apps[0]|has("_settings")') == true ]] && capi GET /applications | grep -q '_settings\|docker_compose_raw\|domain_port_overrides' \
+    && fail "fake: hidden application fields are shown" || pass "fake: connect_to_docker_network, the compose file and the port overrides are not in the API answer"
+}
+
 sc_renamed() { # GitHub answers GET for the old name with the renamed repo: the name is free
   seedmod '{repos: (.repos + {"example-owner/app-gamma": {"full_name":"example-owner/app-gamma","private":true,"default_branch":"main","template_repository":{"full_name":"example-owner/app-template"}}}),
     redirects: {"example-owner/app-alpha": "example-owner/app-gamma"}}'
@@ -391,6 +413,63 @@ sc_validname() { # boundaries of the name rule
   ra r; [[ $RC -eq 0 ]] && vpass "valid name '${1:0:10}...' (${#1} chars) is accepted and complete" || fail "valid name ${#1} chars accepted" "$(lastl "$OUTF")"
 }
 
+# ---- Docker Compose (specs/11-app-services): switching an application that builds from a Dockerfile
+# An application as the apps made before compose have it: build pack dockerfile, the address in fqdn, port 3000.
+OLD_APP='.apps[0] | .build_pack="dockerfile" | .docker_compose_location=null | .docker_compose_domains=null | ._docker_compose_raw=null
+  | ._domain_port_overrides={} | .fqdn="https://alpha-app.example.com" | .ports_exposes="3000" | ._settings.connect_to_docker_network=false'
+old_app() { # [extra jq filter on the application]: a finished app, turned into an old one
+  ra full
+  [[ $RC -eq 0 ]] || { fail "$SC: first run" "$(lastl "$OUTF")"; return 1; }
+  seedmod "{apps: [$OLD_APP${1:+ | $1}]}"
+}
+since() { dump; jq -r --argjson w "$1" '[.log[]|select(.write)]|.[$w:]|map(.method+" "+(.path|gsub("[0-9a-f]{16}";"ID")))|join(",")' "$ST"; }
+refused_since() { # NAME WRITES_BEFORE [regex]: failed, wrote nothing since
+  local w; w="$(nwrites)"
+  if [[ $RC -ne 0 && $w -eq $2 ]] && { [[ -z ${3:-} ]] || grep -qiE "$3" "$OUTF"; }; then pass "$1"
+  else fail "$1" "rc=$RC new writes=$((w - $2)) $(lastl "$OUTF")"; fi
+}
+sc_switch() { # an application on a Dockerfile is switched in place; nothing is deleted
+  old_app || return
+  dump
+  local au sec envs w0; au="$(J '.apps[0].uuid')"; sec="$(J '.apps[0].manual_webhook_secret_github')"; envs="$(J '.envs|tojson')"; w0="$(nwrites)"
+  ra switch -vvv
+  [[ $RC -eq 0 ]] && pass "switch: an app on a Dockerfile is switched to Docker Compose" || fail "switch: command succeeds" "rc=$RC $(lastl "$OUTF")"
+  [[ "$(since "$w0")" == "PATCH /applications/ID,POST /deploy,PATCH /applications/ID,POST /deploy" ]] \
+    && pass "switch: four writes only: build pack, a deployment that makes Coolify read the compose file, the address, the final deployment" \
+    || fail "switch: writes" "$(since "$w0")"
+  jq -e --argjson w "$w0" '[.log[]|select(.write)]|.[$w:]|(.[0].body|keys|join(","))=="build_pack,connect_to_docker_network,docker_compose_location"
+      and (.[2].body|keys|join(","))=="docker_compose_domains"' "$ST" >/dev/null \
+    && pass "switch: the first PATCH carries only the build pack, the file and the network, the second only the address" || fail "switch: PATCH bodies"
+  [[ $(J '.apps|length') -eq 1 && "$(J '.apps[0].uuid')" == "$au" && "$(J '.apps[0].manual_webhook_secret_github')" == "$sec" && "$(J '.envs|tojson')" == "$envs" ]] \
+    && pass "switch: same application, same webhook secret, same variables (DATABASE_URL stays)" || fail "switch: the application or its variables changed"
+  [[ $(J '.deps|length') -eq 3 && $(J '[.deps[].status]|unique|join(",")') == finished ]] && pass "switch: deployed twice (compose file read, then with the address), all finished" || fail "switch: deployments" "$(J '[.deps[].status]|join(",")')"
+  vpass "switch: the application is complete (compose file, service web at the address, port 3000, network of the database)"
+  grep -qF -e "$CTOK" "$OUTF" && fail "switch: token in the output"
+  w0="$(nwrites)"; ra again
+  [[ $RC -eq 0 && $(nwrites) -eq $w0 ]] && grep -qE 'alpha +: ok=[0-9]+ +changed=0 ' "$OUTF" && pass "switch: second run succeeds with zero writes and changed=0" || fail "switch: second run" "rc=$RC writes=$(( $(nwrites) - w0 )) $(lastl "$OUTF")"
+}
+sc_switch_resume() { # N MODE: the Nth write of the switch fails (not applied or applied), the rerun finishes it
+  old_app || return
+  local n=$1 mode=$2 w0 p name; w0="$(nwrites)"
+  ctl "{\"fail_at\":$((w0 + n)),\"mode\":\"$mode\"}"; ra a; local rc1=$RC
+  ctl '{"fail_at":0}'; ra b
+  p="$(vcheck | tr '\n' ';')"
+  name="switch resume: write $n fails, change $([[ $mode == before ]] && echo not applied || echo applied)"
+  if [[ $rc1 -ne 0 && $RC -eq 0 && -z $p && "$(since "$w0")" != *DELETE* ]]; then pass "$name"; else fail "$name" "first rc=$rc1 second rc=$RC problems=[$p] $(lastl "$OUTF")"; fi
+}
+sc_switch_norepo() { # NAME FILES_JSON: the app's repository has no usable docker-compose.yml: refused before any write
+  old_app || return
+  seedmod "{repos: (.repos | .[\"example-owner/app-alpha\"]._files = $2)}"
+  local w0 au; w0="$(nwrites)"; au="$(J '.apps[0].build_pack')"; ra r
+  refused_since "$1" "$w0" 'docker-compose|compose'
+  dump; [[ "$(J '.apps[0].build_pack')" == dockerfile ]] && pass "$1: the application is still on its Dockerfile" || fail "$1: the application was changed"
+}
+sc_foreign() { # NAME REGEX jq-filter: build settings that are not ours are never overwritten
+  old_app "$3" || return
+  local w0; w0="$(nwrites)"; ra r
+  refused_since "$1" "$w0" "$2"
+}
+
 # ---------------------------------------------------------------- launch
 scen happy sc_happy
 scen adopt sc_adopt
@@ -405,6 +484,15 @@ scen dbsick sc_dbsick
 scen valid-1 sc_validname a
 scen valid-40 sc_validname "a$(printf 'b%.0s' {1..38})1"
 scen fake sc_fake
+scen fake-compose sc_fake_compose
+scen switch sc_switch
+scen switch-norepo sc_switch_norepo "refuse: switching an app whose repository has no docker-compose.yml" '{}'
+scen switch-noweb sc_switch_norepo "refuse: switching an app whose docker-compose.yml has no web service" '{"docker-compose.yml":"services:\n  api:\n    build: .\n"}'
+scen switch-nixpacks sc_foreign "refuse: an application with another build pack is left alone" "build pack 'nixpacks'" '.build_pack="nixpacks"'
+scen switch-otherfile sc_foreign "refuse: a compose application with another compose file is left alone" "compose file '/other.yml'" '.build_pack="dockercompose" | .docker_compose_location="/other.yml" | .docker_compose_domains="{\"web\":{\"domain\":\"https://alpha-app.example.com\"}}"'
+scen switch-otherdomain sc_foreign "refuse: a compose application with another address is left alone" "compose addresses" '.build_pack="dockercompose" | .docker_compose_location="/docker-compose.yml" | .docker_compose_domains="{\"web\":{\"domain\":\"https://elsewhere.example.com\"}}"'
+scen switch-moreservices sc_foreign "refuse: a compose application with addresses on other services is left alone" "compose addresses" '.build_pack="dockercompose" | .docker_compose_location="/docker-compose.yml" | .docker_compose_domains="{\"web\":{\"domain\":\"https://alpha-app.example.com\"},\"api\":{\"domain\":\"https://api.example.com\"}}"'
+for i in 1 2 3 4; do for mode in before after; do scen "switch-resume-$i-$mode" sc_switch_resume "$i" "$mode"; done; done
 scen vps-nofiles sc_vps "refuse: baseline files missing on the VPS (all three): hint to run baseline.yml, zero writes" archive-wal init-app-role.sh walg.env
 scen vps-noarchive sc_vps "refuse: archive-wal missing on the VPS" archive-wal
 scen vps-noinit sc_vps "refuse: init-app-role.sh missing on the VPS" init-app-role.sh
@@ -436,6 +524,15 @@ rf r-dns5 "refuse: two records for the name" "alpha-app" s_dns_two
 rf r-zone "refuse: Cloudflare zone not visible to the token" "example.com" s_nozone
 rf r-dom1 "refuse: domain used by another Coolify application" "alpha-app" s_domain_used1
 rf r-dom2 "refuse: domain in a list of domains of another application" "alpha-app" s_domain_used2
+s_domain_used_compose() { seedmod '{apps: [{uuid:"a-o",name:"other",fqdn:null,build_pack:"dockercompose",docker_compose_domains:"{\"web\":{\"domain\":\"https:\\/\\/alpha-app.example.com\"}}",git_repository:"git@github.com:example-owner/o.git",git_branch:"main",project_uuid:"p-o",server_uuid:"srv-beta"}]}'; }
+s_tpl_nofile() { seedmod '{repos: (.repos | .["example-owner/app-template"]._files = {})}'; }
+s_tpl_noweb() { seedmod '{repos: (.repos | .["example-owner/app-template"]._files = {"docker-compose.yml": "services:\n  api:\n    build: .\n"})}'; }
+s_repo_nofile() { s_repo '{"full_name":"example-owner/app-alpha","private":true,"default_branch":"main","template_repository":{"full_name":"example-owner/app-template"},"_files":{}}'; }
+# Stored as Coolify (PHP json_encode) writes it, slashes escaped.
+rf r-dom3 "refuse: domain used by a compose application (docker_compose_domains, escaped slashes)" "alpha-app" s_domain_used_compose
+rf r-tplfile1 "refuse: the template has no docker-compose.yml (new repository)" "docker-compose" s_tpl_nofile
+rf r-tplfile2 "refuse: the template's docker-compose.yml has no web service (new repository)" "web" s_tpl_noweb
+rf r-repofile "refuse: new Coolify application, repository without docker-compose.yml" "docker-compose" s_repo_nofile
 rf r-dup1 "refuse: two Coolify projects of that name" "app-alpha" s_dup_projects
 rf r-dup2 "refuse: two Coolify deploy keys of that name" "app-alpha" s_dup_keys
 rf r-dup3 "refuse: two Coolify applications of that name" "app-alpha" s_dup_apps
