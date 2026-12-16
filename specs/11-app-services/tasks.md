@@ -25,14 +25,14 @@
 
 **Test niezależny**: zielone CI szablonu na gałęzi `issue-11`.
 
-- [ ] T005 [US3] `app-template/Dockerfile` z celami `build`, `gateway`, `app`; bundle `worker.cjs`, `realtime.cjs` (esbuild); `app-template/Caddyfile` według research R7; `app-template/docker-compose.yml` (usługi z data-model.md "Usługa apki", healthcheck `web`, `depends_on`)
-- [ ] T006 [US1] pg-boss w `app-template/src/jobs/` (lista kolejek z data-model.md "Lista kolejek", `localConcurrency`, harmonogram `missed: 'once'`, log zadania z contracts/queue-telemetry.md), `boss.send` z `next`, przykładowe zadanie i cron
-- [ ] T007 [US1] Proces główny workera w `app-template/src/worker/` i `worker.ts`: `node:cluster`, zmienne z data-model.md "Ustawienia workera" (`WORKER_MIN`, `WORKER_MAX`, `WORKER_SCALE_UP_QUEUED`), autoskaler, SIGTERM, wyjście przy padnięciu procesu; testy decyzji autoskalera
-- [ ] T008 [US4] Realtime w `app-template/src/realtime/` i `realtime.ts`: socket.io z adapterem Postgresa, sprawdzanie `Origin`, pokój połączenia, emitter w `next` i `worker`, logi i stan co 60 s; klient i przykład powiadomienia na stronie
-- [ ] T009 [US5] Telemetria w szablonie: atrybut `app.role` w `src/instrumentation-node.ts` i w workerze/realtime, instrumentacja socket.io, spany pg-boss
-- [ ] T010 [US1] Testy integracyjne z Postgresem w `app-template/test/`: zadanie wykonane, cron raz przy dwóch instancjach, pula połączeń
-- [ ] T011 [US3] Wspólne CI `.github/workflows/app-ci.yml`: ścieżka compose (kontrakt przez `web`, nie root w każdej usłudze, zły `DATABASE_URL`, zatrzymana baza) i ścieżka przejściowa bez compose; `README.md` szablonu
-- [ ] T012 [US3] Zielone CI szablonu na gałęzi `issue-11` (CI wskazuje na `@issue-11` ops-stack na czas próby)
+- [X] T005 [US3] `app-template/Dockerfile` z celami `build`, `gateway`, `app`; bundle `worker.cjs`, `realtime.cjs` (esbuild); `app-template/Caddyfile` według research R7; `app-template/docker-compose.yml` (usługi z data-model.md "Usługa apki", healthcheck `web`, `depends_on`)
+- [X] T006 [US1] pg-boss w `app-template/src/jobs/` (lista kolejek z data-model.md "Lista kolejek", `localConcurrency`, harmonogram `missed: 'once'`, log zadania z contracts/queue-telemetry.md), `boss.send` z `next`, przykładowe zadanie i cron
+- [X] T007 [US1] Proces główny workera w `app-template/src/worker/` i `worker.ts`: `node:cluster`, zmienne z data-model.md "Ustawienia workera" (`WORKER_MIN`, `WORKER_MAX`, `WORKER_SCALE_UP_QUEUED`), autoskaler, SIGTERM, wyjście przy padnięciu procesu; testy decyzji autoskalera
+- [X] T008 [US4] Realtime w `app-template/src/realtime/` i `realtime.ts`: socket.io z adapterem Postgresa, sprawdzanie `Origin`, pokój połączenia, emitter w `next` i `worker`, logi i stan co 60 s; klient i przykład powiadomienia na stronie
+- [X] T009 [US5] Telemetria w szablonie: atrybut `app.role` w `src/instrumentation-node.ts` i w workerze/realtime, instrumentacja socket.io, spany pg-boss
+- [X] T010 [US1] Testy integracyjne z Postgresem w `app-template/test/`: zadanie wykonane, cron raz przy dwóch instancjach, pula połączeń
+- [X] T011 [US3] Wspólne CI `.github/workflows/app-ci.yml`: ścieżka compose (kontrakt przez `web`, nie root w każdej usłudze, zły `DATABASE_URL`, zatrzymana baza) i ścieżka przejściowa bez compose; `README.md` szablonu
+- [X] T012 [US3] Zielone CI szablonu na gałęzi `issue-11` (CI wskazuje na `@issue-11` ops-stack na czas próby)
 
 ## Phase 4: `new-app.yml` na compose (US3)
 
@@ -40,9 +40,9 @@
 
 **Test niezależny**: `ansible/tests/new-app.sh` na atrapach.
 
-- [ ] T013 [US3] `ansible/roles/new_app/defaults/main.yml` i `tasks/coolify.yml`: tworzenie jako `dockercompose` (research R1), `PATCH` z `dockerfile` (R3), healthcheck z pliku compose, `connect_to_docker_network`
-- [ ] T014 [US3] `tasks/preflight.yml`: repo apki ma `docker-compose.yml` z usługą `web` przed przestawieniem; odmowa przy nieznanym `build_pack`
-- [ ] T015 [US3] Atrapy i przypadki w `ansible/tests/fakes/{server.py,coolify-fields.json,verify.py}` i `ansible/tests/new-app.sh`: nowa apka compose, przestawienie, drugi przebieg `changed=0`, brak compose w repo
+- [X] T013 [US3] `ansible/roles/new_app/defaults/main.yml` i `tasks/coolify.yml`: tworzenie jako `dockercompose` (research R1), `PATCH` z `dockerfile` (R3), healthcheck z pliku compose, `connect_to_docker_network`
+- [X] T014 [US3] `tasks/preflight.yml`: repo apki ma `docker-compose.yml` z usługą `web` przed przestawieniem; odmowa przy nieznanym `build_pack`
+- [X] T015 [US3] Atrapy i przypadki w `ansible/tests/fakes/{server.py,coolify-fields.json,verify.py}` i `ansible/tests/new-app.sh`: nowa apka compose, przestawienie, drugi przebieg `changed=0`, brak compose w repo
 
 ## Phase 5: Statystyki kolejek i dashboard (US5)
 
@@ -50,9 +50,9 @@
 
 **Test niezależny**: `ansible/tests/pgboss-stats.sh` i render Alloy w `offline.sh`.
 
-- [ ] T016 [US5] `monitoring.pgboss_stats()` w `ansible/roles/db_monitor/files/app-db-monitor` (idempotentnie, `SECURITY DEFINER`, uprawnienia); test `ansible/tests/pgboss-stats.sh` na Postgresie 18 (z schematem pg-boss i bez)
-- [ ] T017 [US5] Zapytanie własne w `ansible/roles/alloy/files/pgboss-queries.yaml`, `custom_queries_config_path` i kopiowanie w roli `alloy`; sprawdzenia w `offline.sh`
-- [ ] T018 [US5] `grafana/app-dashboard.json`: panele kolejek (metryki), zadań i realtime (logi), panele HTTP bez `code="101"` i `/socket.io`
+- [X] T016 [US5] `monitoring.pgboss_stats()` w `ansible/roles/db_monitor/files/app-db-monitor` (idempotentnie, `SECURITY DEFINER`, uprawnienia); test `ansible/tests/pgboss-stats.sh` na Postgresie 18 (z schematem pg-boss i bez)
+- [X] T017 [US5] Zapytanie własne w `ansible/roles/alloy/files/pgboss-queries.yaml`, `custom_queries_config_path` i kopiowanie w roli `alloy`; sprawdzenia w `offline.sh`
+- [X] T018 [US5] `grafana/app-dashboard.json`: panele kolejek (metryki), zadań i realtime (logi), panele HTTP bez `code="101"` i `/socket.io`
 
 ## Phase 6: Migracja `demo` i weryfikacja (US1-US5)
 
@@ -61,7 +61,7 @@
 
 ## Phase 7: Dokumentacja (US6) i przegląd
 
-- [ ] T021 [P] [US6] `docs/adr/0018-app-services-in-compose.md`, `docs/adr/README.md`
+- [X] T021 [P] [US6] `docs/adr/0018-app-services-in-compose.md`, `docs/adr/README.md`
 - [ ] T022 [US6] `APP_CONTRACT.md` według contracts/app-services.md; `SETUP.md`, `NOTES.md`, `ansible/NOTES.md`, `CHANGELOG.md`
 - [ ] T023 [US6] `README.md`: diagramy Architecture, Deploy, Observability z bramą i usługami; nowa sekcja z diagramami usług, konsumenta, crona, skalowania, realtime i wdrożenia z zaślepką; zrzuty nowych paneli w `docs/images/`
 - [ ] T024 Przegląd kodu i bezpieczeństwa, poprawki
