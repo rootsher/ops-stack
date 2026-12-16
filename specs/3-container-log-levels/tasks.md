@@ -19,7 +19,7 @@ Brak: rola `alloy` i testy offline już istnieją.
 
 **Independent Test**: `ansible/tests/offline.sh`, próbki PostgreSQL i WAL-G z `contracts/log-levels.md`.
 
-- [ ] T001 [US1] Test zachowania w `ansible/tests/offline.sh` (sekcja 4, po `alloy validate`): wyciąć
+- [X] T001 [US1] Test zachowania w `ansible/tests/offline.sh` (sekcja 4, po `alloy validate`): wyciąć
   blok `loki.process "container_level"` z wyrenderowanego `$TMP/alpha.alloy`, podmienić `forward_to` na
   `loki.echo`, dodać `loki.source.api` na 127.0.0.1 i wolnym porcie, uruchomić `alloy run`, wysłać
   próbki PostgreSQL i WAL-G z `contracts/log-levels.md` (strumień = etykieta `level` `info`/`error`,

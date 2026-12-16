@@ -135,6 +135,66 @@ else
   skip "alloy validate" "no alloy binary on PATH"
 fi
 
+# Container log levels from the message content (specs/3-container-log-levels/contracts/log-levels.md):
+# push samples through the rendered loki.process "container_level" and compare the resulting `level`.
+# Rows: [source, stream, expected level, line]. Append rows here (JSON, plain text, source "system").
+LEVEL_SAMPLES='[
+["container","stderr","info","2026-12-16 09:44:33.983 GMT [29] LOG:  checkpoint starting: time"],
+["container","stderr","error","2026-12-16 09:41:12.505 GMT [39264] ERROR:  syntax error at or near \"x\""],
+["container","stderr","info","2026-12-16 09:41:12.505 GMT [39264] STATEMENT:  SELECT x"],
+["container","stderr","crit","2026-12-16 09:41:12.505 GMT [1] FATAL:  terminating"],
+["container","stderr","warning","2026-12-16 09:41:12.505 GMT [1] WARNING:  w"],
+["container","stderr","info","INFO: 2026/12/16 09:41:19.419363 FILE PATH: x.lz4"],
+["container","stderr","error","ERROR: 2026/12/16 09:41:19.419363 upload failed"]
+]'
+if ! command -v alloy >/dev/null 2>&1; then
+  skip "container log levels from content" "no alloy binary on PATH"
+elif ! awk '/^loki\.process "container_level" \{/{p=1} p{print} p&&/^}$/{exit}' "$TMP/alpha.alloy" >"$TMP/level.block" 2>/dev/null \
+  || [[ ! -s "$TMP/level.block" ]]; then
+  fail "container log levels from content" 'no top-level loki.process "container_level" block in the rendered config'
+else
+  read -r P_IN P_HTTP < <("$PY" -I -c 'import socket;s=[socket.socket() for _ in "ab"];[x.bind(("127.0.0.1",0)) for x in s];print(*[x.getsockname()[1] for x in s])')
+  { "$PY" -I -c 'import re,sys;print(re.sub(r"forward_to\s*=\s*\[[^\]]*\]","forward_to = [loki.echo.out.receiver]",open(sys.argv[1]).read(),count=1))' "$TMP/level.block"
+    printf '\nloki.source.api "in" {\n  http {\n    listen_address = "127.0.0.1"\n    listen_port = %s\n  }\n  forward_to = [loki.process.container_level.receiver]\n}\n\nloki.echo "out" {}\n' "$P_IN"
+  } >"$TMP/level.alloy"
+  "$PY" -I -c 'import json,sys,time;t=time.time_ns()
+r=json.loads(sys.argv[1])
+print(json.dumps({"streams":[{"stream":{"source":s,"level":"error" if st=="stderr" else "info"},"values":[[str(t+i*1000000),l]]} for i,(s,st,_,l) in enumerate(r)]}))' "$LEVEL_SAMPLES" >"$TMP/level.push"
+  trap 'kill "${APID:-}" 2>/dev/null; rm -rf "$TMP"' EXIT
+  alloy run --server.http.listen-addr="127.0.0.1:$P_HTTP" --storage.path="$TMP/alloy-data" "$TMP/level.alloy" >"$TMP/level.log" 2>&1 &
+  APID=$!
+  push() { curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data-binary "@$1" "http://127.0.0.1:$P_IN/loki/api/v1/push"; }
+  echo '{"streams":[]}' >"$TMP/level.empty"
+  for _ in {1..30}; do [[ "$(push "$TMP/level.empty")" == 204 ]] && break; kill -0 "$APID" 2>/dev/null || break; sleep 0.5; done
+  code="$(push "$TMP/level.push")"
+  n="$("$PY" -I -c 'import json,sys;print(len(json.loads(sys.argv[1])))' "$LEVEL_SAMPLES")"
+  for _ in {1..30}; do [[ "$(grep -c 'entry=' "$TMP/level.log")" -ge "$n" ]] && break; sleep 0.5; done
+  kill "$APID" 2>/dev/null; wait "$APID" 2>/dev/null; APID=""
+  trap 'rm -rf "$TMP"' EXIT
+  "$PY" -I - "$LEVEL_SAMPLES" "$TMP/level.log" "$code" >"$TMP/level.out" 2>&1 <<'PY' && pass "container log levels from content ($n samples)" || fail "container log levels from content" "$(head -c 900 "$TMP/level.out" | tr '\n' ' ')"
+import json, re, sys
+rows = json.loads(sys.argv[1])
+got = {}
+rx = re.compile(r'labels="((?:[^"\\]|\\.)*)"\s+entry="((?:[^"\\]|\\.)*)"')
+for ln in open(sys.argv[2], errors="replace"):
+    m = rx.search(ln)
+    if m:
+        un = lambda s: json.loads('"' + s + '"')
+        lv = re.search(r'level="([^"]*)"', un(m.group(1)))
+        got[un(m.group(2))] = lv.group(1) if lv else None
+bad = []
+if sys.argv[3] != "204":
+    bad.append(f"push answered {sys.argv[3]}")
+for _, _, exp, line in rows:
+    if line not in got:
+        bad.append(f"missing entry {line!r}")
+    elif got[line] != exp:
+        bad.append(f"{line!r}: expected {exp}, got {got[line]}")
+if bad:
+    sys.exit("; ".join(bad[:4]))
+PY
+fi
+
 # ---- 4a. proxy compose and the deploy placeholder (specs/11-app-services/contracts/placeholder.md) ----
 render_cs() { # template, output
   ansible alpha -i inventory.sh -c local -m ansible.builtin.template \
