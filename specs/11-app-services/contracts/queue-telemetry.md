@@ -14,7 +14,7 @@
 ## Metryki (Alloy, exporter Postgresa, zapytanie własne)
 
 - `pgboss_jobs{queue, state}` (gauge) i `pgboss_oldest_seconds{queue, state}` (gauge), plus etykiety `app`,
-  `job="node"` zgodnie z `specs/3-ansible-agent-baseline/contracts/telemetry-labels.md`.
+  `job="postgres"` (jak reszta metryk exportera Postgresa) zgodnie z `specs/3-ansible-agent-baseline/contracts/telemetry-labels.md`.
 - Najwyżej 8 serii na kolejkę.
 
 ## Logi
