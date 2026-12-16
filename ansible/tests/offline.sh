@@ -148,7 +148,14 @@ LEVEL_SAMPLES='[
 ["container","stderr","error","ERROR: 2026/12/16 09:41:19.419363 upload failed"],
 ["container","stderr","error","plain text ERROR: inside"],
 ["container","stdout","info","plain text"],
-["system","stderr","error","2026-12-16 09:44:33.983 GMT [29] LOG:  x"]
+["system","stderr","error","2026-12-16 09:44:33.983 GMT [29] LOG:  x"],
+["container","stdout","warning","{\"level\":\"warn\",\"msg\":\"m\"}"],
+["container","stderr","info","{\"level\":\"info\",\"msg\":\"m\"}"],
+["container","stdout","error","{\"level\":50,\"msg\":\"m\"}"],
+["container","stderr","error","{\"level\":\"verbose\"}"],
+["container","stdout","crit","{\"level\":\"FATAL\",\"msg\":\"upper\"}"],
+["container","stdout","debug","{\"level\":20,\"msg\":\"pino debug\"}"],
+["container","stderr","info","{\"level\":30,\"msg\":\"pino info\"}"]
 ]'
 if ! command -v alloy >/dev/null 2>&1; then
   skip "container log levels from content" "no alloy binary on PATH"
