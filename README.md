@@ -198,7 +198,7 @@ flowchart TB
       RT["realtime: socket.io<br/>port 3001 inside the network"]
       WK["worker: pg-boss<br/>WORKER_MIN to WORKER_MAX processes"]
     end
-    DB[("PostgreSQL 18<br/>a Coolify database, backed up")]
+    DB[("PostgreSQL 18<br/>own container, outside compose<br/>backed up to B2 by the VPS")]
   end
   TR -- "app up" --> WEB
   TR -. "app down" .-> PH
