@@ -8,6 +8,12 @@
 
 **Input**: Issue #11 - "Usługi apki: compose z bramą, worker (pg-boss), realtime (socket.io) i zaślepka na czas wdrożenia". Apka przestaje być jednym kontenerem: repo apki samo opisuje swoje usługi (strona, zadania w tle, WebSockety), a ops-stack zna tylko jedno wejście. W czasie wdrożenia użytkownik widzi zaślepkę zamiast błędu.
 
+## Clarifications
+
+### Session 2026-12-16
+
+- Q: Szablon nie ma logowania; jak realtime ma rozpoznawać użytkownika? -> A: Wcale. Realtime jest maksymalnie generyczny, bez żadnej warstwy logowania ani sprawdzania sesji; połączenia są anonimowe, a przykład w szablonie wysyła powiadomienie do połączenia, które zleciło zadanie. Uwierzytelnienie dodaje apka sama, jeśli go potrzebuje.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Zadania w tle i crony bez spowalniania strony (Priority: P1)
@@ -90,9 +96,9 @@ ją pod adresem apki bez żadnej zmiany w ops-stack ani w panelu.
 
 ### User Story 4 - WebSockety w każdej apce (Priority: P2)
 
-Jako autor apki chcę mieć od startu serwer WebSocket w tej samej domenie, który rozpoznaje
-zalogowanego użytkownika i przez który strona oraz zadania w tle mogą wysyłać powiadomienia do
-przeglądarki.
+Jako autor apki chcę mieć od startu generyczny serwer WebSocket w tej samej domenie, przez który
+strona oraz zadania w tle mogą wysyłać powiadomienia do przeglądarki. Szablon nie zawiera logowania
+ani sprawdzania sesji.
 
 **Why this priority**: Częsta potrzeba (powiadomienia o zakończonym zadaniu), ale apka bez niej
 nadal działa.
@@ -102,10 +108,10 @@ powiadomienie o jego zakończeniu wysłane z procesu zadań.
 
 **Acceptance Scenarios**:
 
-1. **Given** zalogowany użytkownik, **When** przeglądarka łączy się z serwerem WebSocket, **Then**
-   połączenie jest przypisane do tego użytkownika; niezalogowany nie dostaje jego zdarzeń.
-2. **Given** zakończone zadanie w tle, **When** proces zadań wysyła zdarzenie, **Then** przeglądarka
-   użytkownika je dostaje.
+1. **Given** przeglądarka, **When** łączy się z serwerem WebSocket, **Then** połączenie działa bez
+   logowania.
+2. **Given** zadanie zlecone z karty przeglądarki, **When** proces zadań po jego zakończeniu wysyła
+   zdarzenie, **Then** dostaje je ta karta, a inne połączenia nie.
 3. **Given** bezczynne połączenie, **When** mija kilka minut, **Then** połączenie nadal działa.
 4. **Given** wdrożenie, **When** serwer WebSocket się restartuje, **Then** przeglądarka łączy się
    ponownie sama.
@@ -221,8 +227,9 @@ tematy, zgodne z kodem.
   wyłączony.
 - **FR-025**: Padnięcie procesu zadań MUST restartować kontener zadań; SIGTERM MUST dać procesom
   szansę dokończyć bieżące zadania.
-- **FR-026**: Serwer WebSocket MUST rozpoznawać zalogowanego użytkownika po tej samej sesji co
-  strona i przyjmować zdarzenia od strony i procesu zadań przez bazę.
+- **FR-026**: Serwer WebSocket MUST być generyczny: bez logowania i sprawdzania sesji, połączenia
+  anonimowe; MUST przyjmować zdarzenia od strony i procesu zadań przez bazę i umieć wysłać zdarzenie
+  do jednego połączenia, grupy albo wszystkich; MUST odrzucać połączenia z obcym `Origin`.
 - **FR-027**: Szablon MUST zawierać przykładowe zadanie, zadanie cykliczne i powiadomienie WebSocket
   o zakończeniu zadania.
 - **FR-028**: Wspólne CI MUST sprawdzać plik usług (poprawny, zawiera `web`) i kontrakt przez bramę
