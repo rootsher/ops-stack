@@ -55,12 +55,54 @@ jobs:
       APP: smoke-app
       NET: smoke-net
     steps:
+    steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # A repo with docker-compose.yml is checked through its service `web`; a repo without one
+      # (not migrated yet) keeps the single-image path further down.
+      - name: Detect the services file
+        id: mode
+        run: |
+          if [ -f docker-compose.yml ]; then
+            echo "compose=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "compose=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # ---- Services file (docker-compose.yml) ----
+
+      - name: Validate the services file
+        if: steps.mode.outputs.compose == 'true'
+        run: |
+          docker compose -f docker-compose.yml config --format json > "$RUNNER_TEMP/compose.json"
+          jq -e '.services.web' "$RUNNER_TEMP/compose.json" > /dev/null \
+            || { echo "service web is missing" >&2; exit 1; }
+          bad="$(jq -r '.services | to_entries[]
+            | select(((.value.ports // []) | length > 0)
+              or .value.network_mode == "host"
+              or ((.value.scale // 1) > 1)
+              or ((.value.deploy.replicas // 1) > 1)
+              or (.value.container_name != null))
+            | .key' "$RUNNER_TEMP/compose.json")"
+          if [ -n "$bad" ]; then
+            echo "these services use ports, host networking, scale, replicas or container_name:" >&2
+            echo "$bad" >&2
+            exit 1
+          fi
+
+      - name: Build all services
+        if: steps.mode.outputs.compose == 'true'
+        run: docker compose -f docker-compose.yml build
+
+      # ---- Single image (transition path) ----
+
       - name: Build the image
+        if: steps.mode.outputs.compose != 'true'
         run: docker build -t "$IMAGE" .
+
+      # ---- Shared ----
 
       - name: Start a fresh Postgres
         run: |
@@ -75,7 +117,10 @@ jobs:
           echo "Postgres did not become ready" >&2
           exit 1
 
+      # ---- Single image (transition path) ----
+
       - name: A wrong DATABASE_URL makes the container exit non-zero
+        if: steps.mode.outputs.compose != 'true'
         run: |
           docker run -d --name smoke-bad --network "$NET" -e OTEL_SDK_DISABLED=true \
             -e DATABASE_URL=postgres://smoke:wrong@no-such-host:5432/smoke "$IMAGE"
@@ -84,11 +129,13 @@ jobs:
           [ "$code" != 0 ]
 
       - name: Run the image
+        if: steps.mode.outputs.compose != 'true'
         run: |
           docker run -d --name "$APP" --network "$NET" -p 127.0.0.1:3000:3000 -e OTEL_SDK_DISABLED=true \
             -e DATABASE_URL="postgres://smoke:smoke@$DB:5432/smoke" "$IMAGE"
 
       - name: Health and ready answer 200
+        if: steps.mode.outputs.compose != 'true'
         run: |
           code() { curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.0.1:3000$1" || true; }
           for path in /api/health /api/ready; do
@@ -101,6 +148,7 @@ jobs:
           done
 
       - name: The process is not root and the image has wget or curl
+        if: steps.mode.outputs.compose != 'true'
         run: |
           uid="$(docker exec "$APP" id -u)"
           echo "uid: $uid"
@@ -108,6 +156,7 @@ jobs:
           docker exec "$APP" sh -c 'command -v wget || command -v curl'
 
       - name: With Postgres stopped health stays 200 and ready becomes 503
+        if: steps.mode.outputs.compose != 'true'
         run: |
           code() { curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.0.1:3000$1" || true; }
           docker stop "$DB"
@@ -120,10 +169,117 @@ jobs:
           [ "$(code /api/health)" = 200 ]
 
       - name: Container logs
-        if: failure()
+        if: failure() && steps.mode.outputs.compose != 'true'
         run: |
           for c in smoke-bad "$APP" "$DB"; do
             echo "::group::logs of $c"
             docker logs "$c" 2>&1 || true
             echo "::endgroup::"
           done
+
+      # ---- Services file (docker-compose.yml) ----
+
+      # The production file has no ports, no DATABASE_URL and no shared network (Coolify supplies
+      # them on the server), so CI adds them in generated override files.
+      - name: Write the CI override files
+        if: steps.mode.outputs.compose == 'true'
+        run: |
+          write_override() { # $1 = file, $2 = database URL
+            jq '{
+              services: (.services | with_entries(.value = {
+                environment: {DATABASE_URL: $url, OTEL_SDK_DISABLED: "true"},
+                networks: ["default", "smoke"]
+              }))
+            } | .services.web.ports = ["127.0.0.1:3000:3000"]
+              | .networks = {smoke: {external: true, name: $net}}' \
+              --arg url "$2" --arg net "$NET" "$RUNNER_TEMP/compose.json" > "$1"
+          }
+          write_override "$RUNNER_TEMP/ci-override.yml" "postgres://smoke:smoke@$DB:5432/smoke"
+          write_override "$RUNNER_TEMP/ci-bad.yml" "postgres://smoke:wrong@no-such-host:5432/smoke"
+          echo "COMPOSE_FILE=docker-compose.yml:$RUNNER_TEMP/ci-override.yml" >> "$GITHUB_ENV"
+
+      - name: A wrong DATABASE_URL makes the migrating service exit non-zero
+        if: steps.mode.outputs.compose == 'true'
+        run: |
+          export COMPOSE_FILE="docker-compose.yml:$RUNNER_TEMP/ci-override.yml:$RUNNER_TEMP/ci-bad.yml"
+          docker compose up -d --no-deps next
+          id="$(docker compose ps -q next)"
+          code=0
+          for _ in $(seq 60); do
+            code="$(docker inspect -f '{{.State.ExitCode}}' "$id")"
+            [ "$code" != 0 ] && break
+            sleep 2
+          done
+          echo "exit code: $code"
+          [ "$code" != 0 ]
+          docker compose rm -sf next
+
+      - name: Start the services
+        if: steps.mode.outputs.compose == 'true'
+        run: docker compose up -d --no-build
+
+      - name: Health and ready answer 200 through web
+        if: steps.mode.outputs.compose == 'true'
+        run: |
+          code() { curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.0.1:3000$1" || true; }
+          for path in /api/health /api/ready; do
+            ok=0
+            for _ in $(seq 60); do
+              [ "$(code "$path")" = 200 ] && ok=1 && break
+              sleep 2
+            done
+            [ "$ok" = 1 ] || { echo "$path never returned 200" >&2; exit 1; }
+          done
+
+      - name: Every service is still running 20 s after start
+        if: steps.mode.outputs.compose == 'true'
+        run: |
+          sleep 20
+          fail=0
+          for svc in $(docker compose config --services); do
+            id="$(docker compose ps -q "$svc")"
+            state="$([ -n "$id" ] && docker inspect -f '{{.State.Status}} restarts={{.RestartCount}}' "$id" || echo missing)"
+            echo "$svc: $state"
+            [ "$state" = "running restarts=0" ] || fail=1
+          done
+          [ "$fail" = 0 ]
+
+      - name: No process runs as root and web has wget or curl
+        if: steps.mode.outputs.compose == 'true'
+        run: |
+          fail=0
+          for svc in $(docker compose config --services); do
+            uid="$(docker compose exec -T "$svc" id -u 2>/dev/null | tr -d '\r' || true)"
+            if [ -z "$uid" ]; then
+              # No `id` in the image: fall back to the configured user (numeric or name).
+              user="$(docker inspect -f '{{.Config.User}}' "$(docker compose ps -q "$svc")")"
+              case "$user" in ""|0|0:*|root|root:*) uid=0 ;; *) uid="$user" ;; esac
+            fi
+            echo "$svc uid: $uid"
+            [ "$uid" != 0 ] || fail=1
+          done
+          [ "$fail" = 0 ]
+          docker compose exec -T web sh -c 'command -v wget || command -v curl'
+
+      - name: With Postgres stopped health stays 200 and ready becomes 503 through web
+        if: steps.mode.outputs.compose == 'true'
+        run: |
+          code() { curl -s -o /dev/null -w '%{http_code}' --max-time 5 "http://127.0.0.1:3000$1" || true; }
+          docker stop "$DB"
+          ok=0
+          for _ in $(seq 30); do
+            [ "$(code /api/ready)" = 503 ] && ok=1 && break
+            sleep 2
+          done
+          [ "$ok" = 1 ] || { echo "/api/ready did not become 503" >&2; exit 1; }
+          [ "$(code /api/health)" = 200 ]
+
+      - name: Service logs
+        if: always() && steps.mode.outputs.compose == 'true'
+        run: |
+          echo "::group::docker compose logs"
+          docker compose logs --no-color 2>&1 || true
+          echo "::endgroup::"
+          echo "::group::logs of $DB"
+          docker logs "$DB" 2>&1 || true
+          echo "::endgroup::"
