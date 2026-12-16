@@ -40,6 +40,12 @@ machine on the production path (ADR-0002). `ops-stack` should not need to know w
 - A failed new version is not rolled back automatically. The placeholder stays until the operator fixes it.
 - Coolify gives every service every app variable, including `DATABASE_URL` for the gateway. That is accepted:
   the gateway runs no app code.
+- `LISTEN` and `NOTIFY` need no privileges, so any role that can connect to the app database, the read-only
+  `monitor` role included, can read and send realtime messages. Its password is readable by root and the `alloy`
+  group on the VPS only. Accepted: realtime carries no secrets, and an app that adds sessions must not rely on
+  realtime staying private.
+- The queue statistics function is owned by `pgboss_stats`, a role without login that can read only `pgboss.job`:
+  the app owns that schema, so the function must never run with more rights than the app has.
 - Jobs and schedules are covered by the database backups (PITR and dumps).
 - A new service or path in an app needs no change in `ops-stack` or in the Coolify panel.
 - The shared CI checks the contract through `web`, so apps in other stacks still fit.
