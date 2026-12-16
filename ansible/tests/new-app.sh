@@ -524,11 +524,12 @@ rf r-dns5 "refuse: two records for the name" "alpha-app" s_dns_two
 rf r-zone "refuse: Cloudflare zone not visible to the token" "example.com" s_nozone
 rf r-dom1 "refuse: domain used by another Coolify application" "alpha-app" s_domain_used1
 rf r-dom2 "refuse: domain in a list of domains of another application" "alpha-app" s_domain_used2
-s_domain_used_compose() { seedmod '{apps: [{uuid:"a-o",name:"other",fqdn:null,build_pack:"dockercompose",docker_compose_domains:"{\"web\":{\"domain\":\"https://alpha-app.example.com\"}}",git_repository:"git@github.com:example-owner/o.git",git_branch:"main",project_uuid:"p-o",server_uuid:"srv-beta"}]}'; }
+s_domain_used_compose() { seedmod '{apps: [{uuid:"a-o",name:"other",fqdn:null,build_pack:"dockercompose",docker_compose_domains:"{\"web\":{\"domain\":\"https:\\/\\/alpha-app.example.com\"}}",git_repository:"git@github.com:example-owner/o.git",git_branch:"main",project_uuid:"p-o",server_uuid:"srv-beta"}]}'; }
 s_tpl_nofile() { seedmod '{repos: (.repos | .["example-owner/app-template"]._files = {})}'; }
 s_tpl_noweb() { seedmod '{repos: (.repos | .["example-owner/app-template"]._files = {"docker-compose.yml": "services:\n  api:\n    build: .\n"})}'; }
 s_repo_nofile() { s_repo '{"full_name":"example-owner/app-alpha","private":true,"default_branch":"main","template_repository":{"full_name":"example-owner/app-template"},"_files":{}}'; }
-rf r-dom3 "refuse: domain used by a compose application (docker_compose_domains)" "alpha-app" s_domain_used_compose
+# Stored as Coolify (PHP json_encode) writes it, slashes escaped.
+rf r-dom3 "refuse: domain used by a compose application (docker_compose_domains, escaped slashes)" "alpha-app" s_domain_used_compose
 rf r-tplfile1 "refuse: the template has no docker-compose.yml (new repository)" "docker-compose" s_tpl_nofile
 rf r-tplfile2 "refuse: the template's docker-compose.yml has no web service (new repository)" "web" s_tpl_noweb
 rf r-repofile "refuse: new Coolify application, repository without docker-compose.yml" "docker-compose" s_repo_nofile

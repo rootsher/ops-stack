@@ -252,11 +252,12 @@
       | selectattr('fqdn', 'defined') | selectattr('fqdn', 'string')
       | selectattr('fqdn', 'search', '(^|,)(https?://)?' ~ (new_app_domain | regex_escape) ~ '(:[0-9]+)?(/[^,]*)?(,|$)')
       | map(attribute='name') | list }}
-    # A compose application keeps its addresses per service, as a JSON text.
+    # A compose application keeps its addresses per service, as a JSON text. Coolify writes it with PHP's
+    # json_encode, which escapes every slash ("https:\/\/..."), so a slash may follow a backslash.
     new_app_compose_domain_users: >-
       {{ coolify_server_resp.json | rejectattr('name', 'equalto', new_app_resource)
       | selectattr('docker_compose_domains', 'defined') | selectattr('docker_compose_domains', 'string')
-      | selectattr('docker_compose_domains', 'search', 'https?://' ~ (new_app_domain | regex_escape) ~ '(:[0-9]+)?(/[^",]*)?[",]')
+      | selectattr('docker_compose_domains', 'search', 'https?:\\\\?/\\\\?/' ~ (new_app_domain | regex_escape) ~ '(:[0-9]+)?(\\\\?/[^",]*)?[",]')
       | map(attribute='name') | list }}
   no_log: true
 

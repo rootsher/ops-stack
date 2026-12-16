@@ -408,6 +408,11 @@ def domain_conflict(urls, own):
                 raise Err(409, {"message": "Domain conflicts.", "warning": "used by " + a["name"]})
 
 
+def php_json(obj):
+    """json_encode as Coolify (PHP) writes it: no spaces and every slash escaped ("https:\\/\\/...")."""
+    return json.dumps(obj, separators=(",", ":")).replace("/", "\\/")
+
+
 def compose_domains(items, own):
     """docker_compose_domains as the controller validates and stores it: a JSON text keyed by service, without ports
     (a port goes to domain_port_overrides, which the API does not show)."""
@@ -437,7 +442,7 @@ def compose_domains(items, own):
     if len(set(urls)) != len(urls):
         raise Err(422, {"message": "Validation failed.", "errors": {"docker_compose_domains": "conflicting URLs"}})
     domain_conflict(urls, own)
-    return json.dumps(out), over
+    return php_json(out), over
 
 
 def compose_services(a):
@@ -468,7 +473,7 @@ def update_app(a, b):
     if cd and cd[0]:  # only services of the compose file are kept
         kept = {k: v for k, v in json.loads(cd[0]).items() if k in compose_services(a)}
         if kept:
-            a["docker_compose_domains"], a["_domain_port_overrides"] = json.dumps(kept), cd[1]
+            a["docker_compose_domains"], a["_domain_port_overrides"] = php_json(kept), cd[1]
 
 
 def load_compose(a, dep):
@@ -484,7 +489,7 @@ def load_compose(a, dep):
     a["_docker_compose_raw"] = f
     if a.get("docker_compose_domains"):  # reconcileDockerComposeDomains: addresses of services that do not exist are dropped
         d = {k: v for k, v in json.loads(a["docker_compose_domains"]).items() if k in compose_services(a)}
-        a["docker_compose_domains"] = json.dumps(d) if d else None
+        a["docker_compose_domains"] = php_json(d) if d else None
 
 
 def create_app(b):
