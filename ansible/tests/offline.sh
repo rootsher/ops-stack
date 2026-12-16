@@ -145,7 +145,10 @@ LEVEL_SAMPLES='[
 ["container","stderr","crit","2026-12-16 09:41:12.505 GMT [1] FATAL:  terminating"],
 ["container","stderr","warning","2026-12-16 09:41:12.505 GMT [1] WARNING:  w"],
 ["container","stderr","info","INFO: 2026/12/16 09:41:19.419363 FILE PATH: x.lz4"],
-["container","stderr","error","ERROR: 2026/12/16 09:41:19.419363 upload failed"]
+["container","stderr","error","ERROR: 2026/12/16 09:41:19.419363 upload failed"],
+["container","stderr","error","plain text ERROR: inside"],
+["container","stdout","info","plain text"],
+["system","stderr","error","2026-12-16 09:44:33.983 GMT [29] LOG:  x"]
 ]'
 if ! command -v alloy >/dev/null 2>&1; then
   skip "container log levels from content" "no alloy binary on PATH"
@@ -180,16 +183,22 @@ for ln in open(sys.argv[2], errors="replace"):
     m = rx.search(ln)
     if m:
         un = lambda s: json.loads('"' + s + '"')
-        lv = re.search(r'level="([^"]*)"', un(m.group(1)))
-        got[un(m.group(2))] = lv.group(1) if lv else None
+        labs = dict(re.findall(r'(\w+)="((?:[^"\\]|\\.)*)"', un(m.group(1))))
+        got[un(m.group(2))] = labs
 bad = []
 if sys.argv[3] != "204":
     bad.append(f"push answered {sys.argv[3]}")
-for _, _, exp, line in rows:
+for src, _, exp, line in rows:
     if line not in got:
         bad.append(f"missing entry {line!r}")
-    elif got[line] != exp:
-        bad.append(f"{line!r}: expected {exp}, got {got[line]}")
+        continue
+    labs = got[line]
+    if labs.get("level") != exp:
+        bad.append(f"{line!r}: expected {exp}, got {labs.get('level')}")
+    if set(labs) != {"source", "level"}:
+        bad.append(f"{line!r}: label set {sorted(labs)} != ['level', 'source']")
+    elif labs["source"] != src:
+        bad.append(f"{line!r}: source {labs['source']!r} != {src!r}")
 if bad:
     sys.exit("; ".join(bad[:4]))
 PY

@@ -38,7 +38,7 @@ Brak: rola `alloy` i testy offline już istnieją.
 
 **Goal**: linie bez poziomu i logi systemowe bez zmian, bez nowych etykiet.
 
-- [ ] T003 [US3] Dopisać do testu z T001 próbki zwykłego tekstu (stdout/stderr) i linii systemowej z
+- [X] T003 [US3] Dopisać do testu z T001 próbki zwykłego tekstu (stdout/stderr) i linii systemowej z
   `contracts/log-levels.md` oraz sprawdzenie, że każdy wpis ma tylko etykiety, z którymi wszedł
   (`source`, `level`), w `ansible/tests/offline.sh`; poprawić T002, jeśli oblewa.
 
