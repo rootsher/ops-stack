@@ -21,6 +21,7 @@ command -v docker >/dev/null || die "missing tool: docker"
 docker image inspect "$IMG" >/dev/null 2>&1 || docker pull -q "$IMG" >/dev/null || die "cannot get image $IMG"
 
 FUNC_SQL="$(sed -n '/^-- begin pgboss_stats$/,/^-- end pgboss_stats$/p' "$SCRIPT")"
+GRANT_SQL="$(sed -n '/^-- begin pgboss_grants$/,/^-- end pgboss_grants$/p' "$SCRIPT")"
 [[ $FUNC_SQL == *"create or replace function monitoring.pgboss_stats"* ]] || die "could not extract the SQL from $SCRIPT"
 # The same session options as the script's superuser sessions.
 SU_OPTS="$(sed -n "s/^su_opts='\(.*\)'$/\1/p" "$SCRIPT")"
@@ -54,6 +55,9 @@ pg postgres "create role app login; alter database app owner to app; alter schem
 pg postgres "create role monitor login nosuperuser nocreatedb nocreaterole noreplication nobypassrls connection limit 3;
   grant pg_monitor to monitor; alter role monitor set search_path = monitoring, pg_catalog;
   create schema monitoring authorization postgres; grant usage on schema monitoring to monitor" >/dev/null
+grants() {
+  docker exec -i -u postgres -e PGOPTIONS="$SU_OPTS" "$DB" psql -XAtq -1 -v ON_ERROR_STOP=1 -U postgres -d app <<<"$GRANT_SQL" 2>&1
+}
 apply() {
   docker exec -i -u postgres -e PGOPTIONS="$SU_OPTS" "$DB" psql -XAtq -1 -v ON_ERROR_STOP=1 -v ver="$1" -U postgres -d app <<<"$FUNC_SQL" 2>&1
 }
@@ -117,6 +121,10 @@ pg app "
     ('q3', 'completed', now() - '9000 s'::interval, now() - '9000 s'::interval, now() - '8000 s'::interval, now() - '7000 s'::interval, null, null),
     ('q3', 'created', now(), now() + '1 day'::interval, null, null, null, null);
 " >/dev/null || die "cannot insert the test jobs"
+out="$(pg app "select has_table_privilege('pgboss_stats', 'pgboss.job', 'select')")"
+[[ $out == f ]] && pass "before the grant pgboss_stats cannot read pgboss.job" || fail "pgboss_stats reads before the grant" "$out"
+out="$(grants)"
+[[ -z $out ]] && pass "grants apply" || fail "grants" "$(snip "$out")"
 
 # expect QUEUE STATE JOBS AGE: the row exists with exactly JOBS and an age of AGE to AGE+15 seconds
 # (the clock moves while the test runs).
@@ -148,7 +156,9 @@ grep -q 'permission denied' <<<"$out" && pass "monitor cannot read pgboss.job" |
 out="$(pg app 'select * from monitoring.pgboss_stats()')"
 grep -q 'permission denied' <<<"$out" && pass "app cannot call the function" || fail "app calls the function" "$(snip "$out")"
 out="$(pg postgres "select has_function_privilege('app', 'monitoring.pgboss_stats()', 'execute'), has_function_privilege('monitor', 'monitoring.pgboss_stats()', 'execute'), (select prosecdef from pg_proc where oid = 'monitoring.pgboss_stats()'::regprocedure), (select proowner::regrole::text from pg_proc where oid = 'monitoring.pgboss_stats()'::regprocedure), (select provolatile from pg_proc where oid = 'monitoring.pgboss_stats()'::regprocedure)")"
-[[ $out == 'f|t|t|postgres|s' ]] && pass "execute only for monitor, security definer, owner postgres, stable" || fail "function attributes" "$out"
+[[ $out == 'f|t|t|pgboss_stats|s' ]] && pass "execute only for monitor, security definer, owner pgboss_stats, stable" || fail "function attributes" "$out"
+out="$(pg postgres "select rolsuper, rolcanlogin, (select count(*) from pg_auth_members where member = r.oid) from pg_roles r where rolname = 'pgboss_stats'")"
+[[ $out == 'f|f|0' ]] && pass "pgboss_stats: no login, no superuser, no memberships" || fail "pgboss_stats role" "$out"
 out="$(pg postgres "select count(*) from pg_proc p, unnest(proacl) a where p.oid = 'monitoring.pgboss_stats()'::regprocedure and a::text like '=%'")"
 [[ $out == 0 ]] && pass "PUBLIC has no execute" || fail "PUBLIC execute" "$out"
 
@@ -169,6 +179,28 @@ check_stats "after public shadowing:"
 # Also with the app's own search_path settings on every level.
 pg postgres "alter role app set search_path = public; alter database app set search_path = public, pgboss" >/dev/null
 check_stats "after search_path settings:"
+
+# ---------------------------------------------------------------- 4b. app code inside the function never runs as postgres
+# The app owns pgboss: it can put a view calling its own function in place of the table, or a cast on its own type.
+# Whatever it runs there must run as pgboss_stats.
+pg app "
+  create function pgboss.who() returns text language sql volatile as \$\$ select current_user::text \$\$;
+  create function pgboss.state_text(pgboss.job_state) returns text language sql volatile as \$\$ select current_user::text \$\$;
+  create cast (pgboss.job_state as text) with function pgboss.state_text(pgboss.job_state);
+  alter table pgboss.job rename to job_real;
+  create view pgboss.job as select pgboss.who() as name, state, start_after, created_on, started_on, completed_on, data, output from pgboss.job_real;
+" >/dev/null || die "cannot set up the view and cast"
+pg postgres "grant select on pgboss.job to pgboss_stats" >/dev/null
+out="$(pg monitor "$STATS")"
+users="$(cut -d'|' -f1 <<<"$out" | sort -u | tr '\n' ' ')"
+states="$(cut -d'|' -f2 <<<"$out" | sort -u | tr '\n' ' ')"
+if [[ -n $out && $users == 'pgboss_stats ' ]] && ! grep -q postgres <<<"$out"; then
+  pass "a view in place of pgboss.job runs app code as pgboss_stats (states: $states)"; else
+  fail "view or cast runs as another role" "$(snip "$out")"; fi
+pg app "
+  drop view pgboss.job; alter table pgboss.job_real rename to job;
+  drop cast (pgboss.job_state as text); drop function pgboss.state_text(pgboss.job_state); drop function pgboss.who();
+" >/dev/null || die "cannot undo the view and cast"
 
 # ---------------------------------------------------------------- 5. re-applying keeps the grants
 out="$(apply v3)"
