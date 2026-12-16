@@ -86,7 +86,8 @@ restore: see [Restoring an app database](#restoring-an-app-database).
 5. **Grafana Cloud, by hand:** an access policy with `metrics:write`, `logs:write` and `traces:write` and its token in
    `ansible/secrets.yml`; the Prometheus, Loki and OTLP endpoints and user ids in `ops-stack.yml` (OTLP: Connections >
    OpenTelemetry, the user is the stack id) ([#3, step 2](specs/3-ansible-agent-baseline/quickstart.md)); import
-   `grafana/app-dashboard.json` (Dashboards > New > Import, again after every change of the file).
+   `grafana/app-dashboard.json` (Dashboards > New > Import, again after every change of the file; the queue, job and
+   WebSocket panels come with the file).
 6. **Ansible secrets** ([#3, step 2](specs/3-ansible-agent-baseline/quickstart.md)): the key
    `~/.ssh/id_ed25519_vps`, the Vault password and `ansible/secrets.yml`. Field names: `ansible/secrets.example.yml`.
 7. **GitHub, once:** mark the `app-template` repository as a template and allow access to the shared CI:
@@ -131,12 +132,40 @@ restore: see [Restoring an app database](#restoring-an-app-database).
     uv run ansible-playbook new-app.yml -l <name>
     ```
 
+    `baseline.yml` also installs the deploy placeholder (the 503 page at the app address while its services are
+    replaced) and the queue statistics for pg-boss (`monitoring.pgboss_stats()` in the app database, and the Alloy
+    query that reads it). `new-app.yml` creates the app as a Docker Compose application: the repository created from
+    the template has `docker-compose.yml` with the service `web`, and that is all the platform reads from it.
+
     Browser telemetry (Faro), optional, by hand: Grafana > Frontend > Create new, name `<name>`, allowed origin
     `https://<name>-app.<domain>`, session replay off. Copy the `url` from the snippet it shows, then
     `uv run ansible-playbook new-app.yml -l <name> -e faro_url=<url>`. The app sends from its next deploy.
 
     An interrupted run can simply be repeated. If it was killed half-way, remove the key from memory:
     `rm -rf /dev/shm/new-app-*`.
+
+## Switching an existing app to compose
+
+An app deployed before issue #11 is one container built from its `Dockerfile` (Coolify build pack `dockerfile`). It
+moves to the compose layout in place: the database, the variables, the webhook and the backups stay. It is done once
+per app, and running it again changes nothing.
+
+1. **In the app's repository**, on `main`: add `docker-compose.yml` with the service `web` (contract:
+   [APP_CONTRACT.md](APP_CONTRACT.md#moving-an-existing-app-in)). Push. The file must be on `main` before the switch,
+   because `new-app.yml` checks it there. Until the switch, that push still deploys the old way.
+2. **Baseline:** `uv run ansible-playbook baseline.yml -l <name>`. It installs the placeholder and the queue statistics
+   (the statistics appear on the dashboard within a few minutes).
+3. **Switch:** `uv run ansible-playbook new-app.yml -l <name>`. It sets the build pack to compose, deploys, sets the
+   domain on `web` only, and deploys again. Measured on `demo`: the app address answered the placeholder for about
+   3 minutes 20 seconds, once. If the run stops after the domain was set but before the last deploy, deploy from the
+   Coolify panel and run the playbook again.
+4. **Check:** `curl -sI https://<name>-app.<domain>/api/ready` answers 200. On the VPS, the containers of the app are
+   listed by `docker ps` (over `ssh -i ~/.ssh/id_ed25519_vps root@<ip>`): `web`, `next`, `worker` and `realtime` in
+   the template. The queue panels of the dashboard show the worker.
+5. **Again:** `uv run ansible-playbook new-app.yml -l <name>` ends with `changed=0`.
+
+`new-app.yml` refuses and changes nothing when the app has another build pack or domain, or the repository on `main`
+has no `docker-compose.yml` with `web`. There is no playbook step back to the single-container layout.
 
 ## Removing or rebuilding a VPS
 

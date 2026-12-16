@@ -8,6 +8,14 @@ in `specs/<number>-*/`, decisions in [docs/adr/](docs/adr/).
 
 ### Added
 
+- App services in a Docker Compose file (#11, [ADR-0018](docs/adr/0018-app-services-in-compose.md)): an app's
+  `docker-compose.yml` describes its services and Coolify knows only `web`. `app-template` ships a gateway (Caddy),
+  `next`, a `worker` for background and scheduled jobs (pg-boss in the app's own database, with a process count set by
+  variables) and `realtime` for WebSockets (socket.io, anonymous, same-origin only).
+- Deploy placeholder on every app VPS: while an app's services are replaced, its address answers 503 with
+  `Retry-After: 15` and `Cache-Control: no-store`, without the ops-stack machine.
+- Queue statistics on the dashboard: `monitoring.pgboss_stats()` counts jobs per queue and state from the database,
+  so they stay visible while the worker is stopped. New panels for jobs and realtime connections.
 - HTTP traffic on the dashboard: request rate, 4xx and 5xx share, latency percentiles, top and slowest paths, top
   client addresses with country, and an access log panel. Traefik on every VPS exposes Prometheus metrics on
   `127.0.0.1` and writes a JSON access log; `baseline.yml` sets this through the Coolify API
@@ -23,6 +31,10 @@ in `specs/<number>-*/`, decisions in [docs/adr/](docs/adr/).
 
 ### Changed
 
+- `new-app.yml` creates apps as Docker Compose applications and switches an existing `Dockerfile` app to compose in
+  place, keeping its database, variables and webhook. `APP_CONTRACT.md` describes a short deploy break instead of
+  zero-downtime deploys.
+- HTTP panels on the dashboard leave out WebSocket connections (status 101 and `/socket.io`).
 - Everything specific to an installation (domain, GitHub owner, Grafana Cloud endpoints, bucket names) moved out of
   the repository into `ops-stack.yml`, `terraform/terraform.tfvars` and `terraform/backend.hcl`, all outside Git,
   with committed templates. The backup audit takes the bucket prefix from a secret and shows buckets by hash in

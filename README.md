@@ -15,13 +15,13 @@ Every app gets its own repository and its own VPS, and production
 | Server setup | Ansible: Docker, Grafana Alloy, database backups |
 | Deploys | Coolify (self-hosted), plus a Cloudflare Tunnel that lets only GitHub webhooks in |
 | CI | GitHub Actions, one shared workflow for every `app-*` repository |
-| Telemetry | Grafana Cloud: metrics, logs, traces, PostgreSQL slow queries and browser errors; one dashboard with an app picker |
+| Telemetry | Grafana Cloud: metrics, logs, traces, PostgreSQL, job queues, WebSockets and browser errors; one dashboard with an app picker |
 | Backups | Backblaze B2: 14 days of point-in-time recovery and weekly dumps kept 12 months (WAL-G), GPG-encrypted |
 | Public traffic | Cloudflare (proxy, WAF, DDoS) in front of every app |
 
 ## Architecture
 
-Three layers. Solid arrows run all the time; dashed ones only when the operator does something.
+Three layers. Solid arrows run all the time; dashed ones are operator actions or fallbacks.
 
 ```mermaid
 flowchart TB
@@ -29,22 +29,30 @@ flowchart TB
     direction LR
     TF[Terraform]
     AN[Ansible]
-    CO[Coolify]
+    CO["Coolify<br/>knows only the web service"]
     CT[cloudflared]
   end
 
   subgraph APP["2 - app-&lt;name&gt;, one Hetzner VPS per app"]
-    direction LR
-    APPC[app container]
+    direction TB
+    TR[Traefik] -- "app up" --> GW
+    TR -. "app down" .-> PH["placeholder<br/>503, Retry-After 15"]
+    subgraph SVC["app repository: docker-compose.yml"]
+      direction LR
+      GW["web<br/>gateway (Caddy)"] --> NX[next]
+      GW --> RT[realtime]
+      WK[worker]
+    end
     DB[(PostgreSQL 18)]
     BK[app-backup + WAL-G]
     AL[Grafana Alloy]
-    APPC --- DB --> BK
+    NX & RT & WK --> DB
+    DB --> BK
   end
 
   subgraph CLOUD["3 - Cloud, durable storage and the edge"]
     direction LR
-    GH[GitHub]
+    GH["GitHub<br/>app repository"]
     CF[Cloudflare]
     GC[Grafana Cloud]
     B2[(Backblaze B2)]
@@ -56,12 +64,13 @@ flowchart TB
   TF -. state .-> B2
   GH -. webhook .-> CF -. tunnel .-> CT --> CO
 
-  User((User)) --> CF --> APPC
+  User((User)) --> CF --> TR
   AL --> GC
   BK --> B2
 ```
 
-**The rule:** turning `ops-stack` off stops neither an app, nor its logs and metrics, nor its backups. The only thing
+**The rule:** turning `ops-stack` off stops neither an app, nor its logs and metrics, nor its backups, nor its jobs
+and schedules (they live in the app's database and run on its VPS; see [App services](#app-services)). The only thing
 that needs `ops-stack` is shipping a new version. Verified live: Coolify stopped for over an hour while an app kept
 archiving to B2 ([quickstart, step 8](specs/4-postgres-backups/quickstart.md)).
 
@@ -77,14 +86,16 @@ flowchart LR
   B -. via Cloudflare .-> TR
   subgraph VPS["App VPS"]
     direction LR
-    TR[Traefik] --> APPC[app container]
-    APPC --- DB[(PostgreSQL)]
+    TR[Traefik] --> GW["web<br/>gateway"]
+    GW --> NX[next] & RT[realtime]
+    WK[worker]
+    DB[(PostgreSQL)]
     TR -- access log --> J[journald]
-    APPC -- stdout / stderr --> J
+    GW & NX & RT & WK -- stdout / stderr --> J
     DB -- slow query log --> J
     TR -- metrics --> AL[Grafana Alloy]
-    DB -- pg_stat_statements --> AL
-    APPC -- OTLP traces --> AL
+    DB -- pg_stat_statements, queue counts --> AL
+    NX & RT & WK -- OTLP traces --> AL
     H[host] -- metrics --> AL
     J --> AL
   end
@@ -102,9 +113,11 @@ flowchart LR
 | Dashboard section | What it shows | Source |
 |---|---|---|
 | Host | CPU, memory, disk, load, network, disk I/O, active series | node metrics |
-| HTTP traffic | requests/s, 4xx and 5xx share, p50/p95/p99 latency, top paths, slowest paths, top client IPs with country | Traefik metrics and access log |
+| HTTP traffic | requests/s, 4xx and 5xx share, p50/p95/p99 latency, top paths, slowest paths, top client IPs with country; WebSocket connections left out | Traefik metrics and access log |
 | Access log | every request: status, method, path, duration, client IP, country, user agent | Traefik access log |
-| Traces | slowest requests, each opening the full trace: Next.js render and every database query | OpenTelemetry in the app, Tempo |
+| Traces | slowest requests, each opening the full trace: Next.js render, the job it queued and the worker that ran it, every database query | OpenTelemetry in the app, Tempo |
+| Jobs | waiting, oldest waiting, running and failed (1 h) jobs per queue; finished jobs and p95 duration per queue and status | `monitoring.pgboss_stats()` (counts from the database, even with the worker stopped), worker log |
+| Realtime | open WebSocket connections, events per minute | realtime service log |
 | PostgreSQL | up, connections, size, cache hit ratio, deadlocks, transactions, most expensive statements, every statement over 500 ms | `pg_stat_statements`, slow query log |
 | Backup | one status entry per hour | `app-backup` |
 | Logs | everything else from the journal, by level, with a search box | journald (app, database, system) |
@@ -115,6 +128,9 @@ A new app gets all of it from `baseline.yml` and `new-app.yml`; only the Faro co
 
 ### Deploy
 
+Coolify knows the app's name, the domain of `web`, its health checks and its variables. Everything else (the other
+services, their commands, the migrations, the job queues) is in the app's `docker-compose.yml`.
+
 ```mermaid
 sequenceDiagram
   participant Dev as git push (main)
@@ -124,12 +140,16 @@ sequenceDiagram
   participant CO as Coolify (ops-stack)
   participant VPS as App VPS
   Dev->>GH: push
-  GH->>CI: shared app-ci.yml (build, tests, image)
+  GH->>CI: shared app-ci.yml (build, tests, images)
   GH->>CF: webhook (HMAC-signed)
   CF->>CO: only the webhook path, everything else 404
-  CO->>VPS: SSH: build and start the container
-  VPS-->>CO: /api/health, then /api/ready
+  CO->>VPS: SSH: build the images, the old version still serves
+  CO->>VPS: SSH: stop the old services, start the new ones
+  Note over VPS: short break: the placeholder answers 503
+  VPS-->>CO: web: /api/health, then /api/ready
 ```
+
+The break is detailed in [App services](#deploy-break).
 
 ### Database backups
 
@@ -150,6 +170,164 @@ history. A restore never lets the private key meet the restored data. Every 6 ho
 (`backup-audit.yml`) checks every bucket from outside and fails, which e-mails the owner, when files were hidden or
 overwritten or backups stopped. Details: [ADR-0012](docs/adr/0012-app-database-backups-with-wal-g-on-b2.md),
 [ADR-0013](docs/adr/0013-one-gpg-key-pair-private-key-offline.md).
+
+## App services
+
+An app is not one container. Its repository describes its services in `docker-compose.yml`, and the platform routes
+the app's address to `web` only. The template's services are below; the contract is in
+[APP_CONTRACT.md](APP_CONTRACT.md).
+
+| | Coolify (ops-stack) knows | The app repository decides |
+|---|---|---|
+| Address and health | the domain of `web` on port 3000, the health checks of `web` | everything behind `web` |
+| Variables | the app's variables, given to every service | which service reads which one |
+| Services | nothing but `web` | the services, their commands, the gateway routes |
+| Jobs | nothing | the queues, the schedules, the number of worker processes (through variables) |
+
+### Services on the app VPS
+
+```mermaid
+flowchart TB
+  subgraph VPS["App VPS"]
+    TR[Traefik, ports 80 and 443]
+    PH["placeholder<br/>503 while web is down"]
+    subgraph COMPOSE["docker-compose.yml, the app's services"]
+      direction TB
+      WEB["web: gateway (Caddy), port 3000<br/>the only service Coolify knows"]
+      NX["next: pages and API<br/>runs the migrations"]
+      RT["realtime: socket.io<br/>port 3001 inside the network"]
+      WK["worker: pg-boss<br/>WORKER_MIN to WORKER_MAX processes"]
+    end
+    DB[("PostgreSQL 18<br/>a Coolify database, backed up")]
+  end
+  TR -- "app up" --> WEB
+  TR -. "app down" .-> PH
+  WEB -- "/socket.io" --> RT
+  WEB -- "everything else" --> NX
+  NX --> DB
+  RT --> DB
+  WK --> DB
+```
+
+Every service runs as a non-root user, publishes no port and gets all of the app's variables. `next` starts first and
+runs the migrations; `worker` and `realtime` start once `next` is healthy.
+
+### Jobs: from `boss.send` to the notification
+
+A job is one row in the app's database. Every worker process takes rows with `FOR UPDATE SKIP LOCKED`, so two
+processes never run the same job at once.
+
+```mermaid
+flowchart LR
+  NX["next<br/>boss.send(queue, data)"] -- "INSERT into pgboss.job<br/>state: created" --> Q[("pgboss.job")]
+  Q -- "NOTIFY wakes a process<br/>polling as the fallback" --> W["worker process<br/>SELECT ... FOR UPDATE SKIP LOCKED"]
+  W -- "state: active" --> H{"handler"}
+  H -- "returns" --> C["completed"]
+  H -- "throws, retries left" --> R["retry<br/>created again after a delay"]
+  H -- "throws, no retries left" --> F["failed"]
+  W -. "process dies, or expireInSeconds passes" .-> R
+  R -- "a process takes it again" --> W
+```
+
+- A job that runs past `expireInSeconds` is treated as failed and retried, so a job whose process died is not lost.
+  Retries stop at `retryLimit`; then the job is `failed`.
+- The worker logs one line per finished job: queue, status, duration. The job's data never reaches the logs, metrics or
+  traces.
+- The trace continues: a request in `next` that queues a job shows the worker's span under the same trace.
+
+### Cron schedules
+
+A schedule is a row in the database, not a Coolify task. Every worker process checks it, and every occurrence has one
+key, so one job is created per tick however many processes run.
+
+```mermaid
+flowchart TB
+  SCH[("pgboss.schedule<br/>cron, UTC, missed: once")]
+  subgraph PROCS["worker processes, any number"]
+    direction LR
+    P1[process 1]
+    P2[process 2]
+    P3[process 3]
+  end
+  SCH -. "read by every process" .-> P1 & P2 & P3
+  P1 & P2 & P3 -- "each tick: the same key,<br/>duplicates are dropped" --> JOB[("pgboss.job<br/>one row per occurrence")]
+  JOB -- "one process runs it" --> RUN["handler"]
+```
+
+- A tick that came due while no worker ran (a deploy, a stopped service) is made up once when a worker is back
+  (`missed: once`). Several missed ticks give one catch-up job, not one per tick.
+- The schedule runs on the app's VPS. Switching off the ops-stack machine does not stop it.
+
+### Scaling the worker
+
+The worker's main process starts and stops worker processes (`node:cluster`) inside its own container. The number is
+set with variables of the app, not with replicas (Coolify rejects them).
+
+```mermaid
+flowchart TB
+  MAIN["primary process<br/>checks the queue every 10 s"]
+  PS["worker processes<br/>WORKER_MIN to WORKER_MAX"]
+  Q[("pgboss.job<br/>ready jobs")] -- "count" --> MAIN
+  MAIN -- "forks" --> PS
+  MAIN -- "waiting > WORKER_SCALE_UP_QUEUED x processes<br/>and below WORKER_MAX" --> UP["fork one more process"]
+  MAIN -- "nothing waits<br/>and above WORKER_MIN" --> DOWN["stop one process"]
+  PS -- "one process dies" --> EXIT["the whole service exits<br/>the platform restarts it"]
+```
+
+With `WORKER_MAX` equal to `WORKER_MIN` (the default) there is no autoscaling. Processes times the pool size (5
+connections each, at most) must stay within the database's connection limit.
+
+### Realtime
+
+`realtime` is anonymous: a browser connects without logging in and receives only the events sent to its own socket id.
+It accepts a connection only from the app's own origin. Events come from `next` and `worker` through PostgreSQL.
+
+```mermaid
+flowchart LR
+  B((Browser)) -- "socket.io, same origin" --> CF[Cloudflare] --> TR[Traefik] --> GW["web<br/>gateway"]
+  GW -- "/socket.io" --> RT["realtime<br/>socket.io, no login"]
+  GW -- "everything else" --> NX["next<br/>asks for a job, with its socket id"]
+  NX -- "boss.send" --> Q[("pgboss.job")]
+  Q -- "worker takes the job" --> WK["worker<br/>runs it"]
+  WK -- "NOTIFY socket.io#/<br/>event for that socket id" --> PG[("PostgreSQL")]
+  PG -- "LISTEN, socket.io adapter" --> RT
+  RT -- "job:done, only to that browser" --> B
+```
+
+- An event sent while the browser is disconnected is lost. socket.io reconnects by itself, so a page that needs the
+  result should read it again after reconnecting.
+- If the realtime service is down, the event is lost and the job still completes; the job is not blocked.
+- The WebSocket connections are left out of the HTTP latency panels, so long connections do not distort them.
+
+### Deploy break
+
+Coolify builds the new images while the old version serves. Then the old services stop and the new ones start: that
+is the only break. The placeholder answers for it.
+
+```mermaid
+sequenceDiagram
+  participant B as Browser
+  participant TR as Traefik (VPS)
+  participant PH as placeholder
+  participant CO as Coolify (ops-stack)
+  participant OLD as old services
+  participant NEW as new services
+  B->>TR: GET the app address
+  TR->>OLD: web (its router has the higher priority)
+  CO->>CO: build the new images, old version serves
+  CO->>OLD: SSH: stop the old services
+  B->>TR: GET the app address
+  TR->>PH: no app router left: catch-all with priority 1
+  PH-->>B: 503, Retry-After 15, Cache-Control no-store
+  CO->>NEW: SSH: start the new services
+  NEW-->>CO: web: /api/health, then /api/ready
+  B->>TR: GET the app address
+  TR->>NEW: web
+```
+
+The placeholder runs on every app VPS, and it does not need the ops-stack machine: a stopped app still shows it. A new
+version that fails its checks stays down behind the placeholder until a fix is pushed; there is no automatic rollback
+([ADR-0018](docs/adr/0018-app-services-in-compose.md)).
 
 ## Screenshots
 
@@ -187,7 +365,7 @@ entry plans; the "per app" column is measured on a running app where noted.
 | Dimension | Default limit | Why | When you hit it |
 |---|---|---|---|
 | Apps per installation | ~95 | one B2 bucket per app, B2 allows 100 buckets per account (3 are infrastructure) | ask Backblaze for more buckets |
-| Apps on the Grafana free tier | ~20 | 360-470 active series per app (measured: host, Traefik, PostgreSQL), free tier is 10,000 | paid Grafana Cloud, or drop collectors in `config.alloy.j2` |
+| Apps on the Grafana free tier | ~12 | 470-790 active series per app (measured on one app: host, Traefik, PostgreSQL, job queues, WebSockets; 470 before the app services, 790 after), free tier is 10,000 | paid Grafana Cloud, or drop collectors in `config.alloy.j2` |
 | Apps per Cloudflare zone | ~190 | one DNS record per app, a free zone holds 200 | a second zone (domain) |
 | Servers | Hetzner account limit | Hetzner sets a per-project server limit | raise it in a support request |
 | CPU and memory per app | 2 vCPU, 4 GB RAM | CX23; app, database and build share it | bigger `server_type` per app in `terraform.tfvars` |

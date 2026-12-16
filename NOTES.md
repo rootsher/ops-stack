@@ -34,8 +34,15 @@ fully offline - you just can't ship a new version until it's back.
 - `backup/ops-backup`: daily encrypted restic backup of the Coolify database to B2 (no keys: `APP_KEY` is in KeePassXC), plus restore.
   Runs as root from `/usr/local/sbin`; after changing it run `setup` again. Tests: `backup/tests/offline.sh`.
 - `.github/workflows/app-ci.yml`: CI shared by every `app-*` repo through `@main`. A merge here changes CI in
-  all apps at once. It never blocks deploys.
-- `ansible/new-app.yml`: adds an app (repo from `rootsher/app-template`, DNS, Coolify, webhook, first deploy).
+  all apps at once. It never blocks deploys. Checks the compose layout through `web`; a repo without
+  `docker-compose.yml` gets the transitional single-image check.
+- `ansible/new-app.yml`: adds an app as a Docker Compose application (repo from `rootsher/app-template`, DNS, Coolify,
+  webhook, first deploy), or switches an existing `Dockerfile` app to compose in place. `APP_CONTRACT.md` and
+  `SETUP.md` ("Switching an existing app to compose").
+- `ansible/roles/coolify_server/files/placeholder/`: the deploy placeholder (503 page and its Caddy config) that answers
+  at an app's address while its services are replaced.
+- `ansible/roles/db_monitor/files/app-db-monitor` (`monitoring.pgboss_stats()`) and
+  `ansible/roles/alloy/files/pgboss-queries.yaml`: queue statistics for the dashboard, numbers only.
 - `ansible/roles/backup/`: per-app database backups, run on each VPS. See `ansible/NOTES.md`; design in `specs/4-postgres-backups/`.
 - `terraform/`: state lives in B2, not on disk. See `terraform/NOTES.md`.
 - `ops-stack.yml` (outside Git; template `ops-stack.example.yml`), `terraform/terraform.tfvars` and
@@ -88,6 +95,10 @@ Decided in chat (2026-06-15); implementation progress is tracked in the issues b
   front of each app's public domain). Ports 80/443 accept only Cloudflare's IP ranges, so the
   server cannot be reached directly. Those ranges are shared by all Cloudflare customers, so an
   app must not treat them as proof that a request passed this zone's rules.
+- **App services and jobs**: each app's `docker-compose.yml` runs its services (gateway `web`, `next`, `worker`,
+  `realtime`) on its own VPS; Coolify knows only `web`. Background and scheduled jobs live in the app's Postgres
+  (pg-boss), not in Coolify Scheduled Tasks; WebSockets use socket.io with the Postgres adapter. A deploy has a short
+  break, covered by a 503 placeholder. [ADR-0018](docs/adr/0018-app-services-in-compose.md).
 - **Domains**: every app gets a fallback address `<name>-app.example.com` (proxied by
   Cloudflare) that works alongside its own domain. One level deep on purpose: the free
   Cloudflare certificate does not cover `x.y.example.com`.
@@ -117,6 +128,12 @@ Issue #4 is implemented on branch `issue-4`: Terraform state in B2, per-app buck
 backup role, `app-backup` on the VPS, and the plain `app` database role. Live checks on `demo` are
 recorded in `specs/4-postgres-backups/quickstart.md` (2026-12-13): backups to B2, point-in-time and dump restores,
 the limits of the VPS key, and backups with Coolify stopped for over an hour all verified.
+
+Issue #11 (app services) is implemented on branch `issue-11`: every app is a Docker Compose application with the
+gateway `web` in front of `next`, a `worker` for pg-boss jobs and cron schedules, and `realtime` for WebSockets.
+Every VPS answers a 503 placeholder while an app's services are replaced, and the dashboard shows queue and WebSocket
+panels. Verified live on `demo` (2026-12-16): a push breaks the address for about 25 seconds, the switch of an existing
+app about 3 minutes once; decision in [ADR-0018](docs/adr/0018-app-services-in-compose.md).
 
 Decisions are recorded in `docs/adr/` (one file each, English); history in `CHANGELOG.md`. A new architecture,
 security or operations decision gets a new ADR; a changed one marks the old ADR superseded.

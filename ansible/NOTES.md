@@ -71,7 +71,7 @@ uv run ansible-playbook new-app.yml -l demo
 - Changing `daemon.json` restarts Docker. Only `live-restore: true` keeps the app's containers through that restart.
   Do not remove it.
 - Metrics: host (`node`), the proxy (`traefik`) and PostgreSQL (`postgres`), no per-container metrics: one app per
-  VPS, a limit of 1000 series (about 470 on `demo`). `pg_stat_statements` reports only the 20 statements with the most
+  VPS, a limit of 1000 series (about 790 on `demo` with the app services). `pg_stat_statements` reports only the 20 statements with the most
   time, and none of the `monitor` and `postgres` roles.
 - Traces: Alloy receives OTLP over HTTP on `169.254.77.1:4318`, an address on the dummy interface `otlp0`
   (`alloy_otlp_address`), and forwards to the Grafana Cloud OTLP gateway. App containers reach it through their
