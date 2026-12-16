@@ -117,7 +117,9 @@ if render alpha "$TMP/alpha.alloy" && render beta "$TMP/beta.alloy"; then
   grep -q alpha "$TMP/beta.alloy" && why+="alpha leaked into beta; "
   grep -qF "$DUMMY_TOKEN" "$a" && why+="token literal in config; "
   grep -qE '0\.0\.0\.0|\[::\]|listen' "$a" && why+="config opens a listener; "
-  [[ -z "$why" ]] && pass "config.alloy: app/job/vps labels, no token literal, no listener" || fail "config.alloy" "$why"
+  grep -q 'custom_queries_config_path = "/etc/alloy/pgboss-queries.yaml"' "$a" || why+="pg-boss custom queries not wired; "
+  grep -q 'FROM monitoring.pgboss_stats()' "$W/roles/alloy/files/pgboss-queries.yaml" || why+="pg-boss query does not use pgboss_stats(); "
+  [[ -z "$why" ]] && pass "config.alloy: app/job/vps labels, pg-boss queries, no token literal, no listener" || fail "config.alloy" "$why"
 else
   fail "config.alloy renders" "$(last "$TMP/render.out")"
 fi
@@ -202,7 +204,7 @@ def walk(o):
                 bad.append(f'loki query without job="vps": {expr}')
             allowed = {"app", "job", "instance", "source", "level"}
             if kind == "prometheus":
-                allowed |= {"mode", "mountpoint", "code"}
+                allowed |= {"mode", "mountpoint", "code", "queue", "state"}
                 scope = expr
             else:
                 # Labels are only in the stream selector; filters after it work on entry metadata or parsed fields.

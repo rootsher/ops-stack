@@ -54,10 +54,17 @@ def check(ip, once):
     ok(ap.get("project_uuid") == p.get("uuid") and db.get("project_uuid") == p.get("uuid"), "resources are not in the project")
     ok(ap.get("server_uuid") == sv and db.get("server_uuid") == sv, "resources are not on the app's server")
     ok(ap.get("git_repository") in (f"git@github.com:{repo}.git", f"git@github.com:{repo}"), f"git_repository {ap.get('git_repository')}")
-    ok(ap.get("git_branch") == "main" and str(ap.get("ports_exposes")) == "3000", "branch or port")
-    ok(ap.get("fqdn") == f"https://{domain}", f"fqdn {ap.get('fqdn')}")
+    ok(ap.get("git_branch") == "main", "branch")
+    # Docker Compose (specs/11-app-services): one file in the repository, the address on the service web, port 3000
+    ok(ap.get("build_pack") == "dockercompose" and ap.get("docker_compose_location") == "/docker-compose.yml",
+       f"build pack {ap.get('build_pack')} or compose file {ap.get('docker_compose_location')}")
+    doms = json.loads(ap.get("docker_compose_domains") or "{}")
+    ok(list(doms) == ["web"] and doms["web"].get("domain") == f"https://{domain}", f"compose addresses {doms}")
+    ok(ap.get("_domain_port_overrides") == {f"https://{domain}": 3000}, f"the port of web is not 3000: {ap.get('_domain_port_overrides')}")
+    ok((ap.get("_settings") or {}).get("connect_to_docker_network") is True, "the services are not connected to the network of the database")
+    ok(ap.get("fqdn") in (None, f"https://{domain}"), f"top-level address {ap.get('fqdn')}")  # a switched app keeps its old one, which Coolify ignores
     ok(ap.get("private_key_uuid") == k.get("uuid"), "app does not use its deploy key")
-    ok(ap.get("health_check_path") == "/api/health" and ap.get("build_pack") == "dockerfile", "health path or build pack")
+    ok(bool(ap.get("_docker_compose_raw")), "Coolify never read the compose file (no deployment after the switch)")
     ok(db.get("is_public") is False, "database is public")
     ok(db.get("started_at") and "running" in db.get("status", ""), "database not running")
     pw = db.get("postgres_password", "")

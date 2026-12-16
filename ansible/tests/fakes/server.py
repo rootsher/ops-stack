@@ -30,6 +30,17 @@ def ts():  # Laravel's timestamp format; strictly increasing, so order is what C
     return f"2026-10-08T10:{CLOCK[0] // 60 % 60:02d}:{CLOCK[0] % 60:02d}.000000Z" if CLOCK[0] < 3600 else f"2026-10-08T11:00:00.{CLOCK[0]:06d}Z"
 
 
+TEMPLATE_COMPOSE = """services:
+  web:
+    build: .
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
+  worker:
+    build: .
+    command: node worker.js
+"""
+
+
 def fresh():
     srv = lambda n, ip: {"name": n, "uuid": "srv-" + n, "ip": ip, "reachable": True, "usable": True}
     return {
@@ -38,7 +49,8 @@ def fresh():
         "writes": 0, "log": [], "argv": [], "ready_hits": 0,
         "servers": [srv("alpha", "192.0.2.10"), srv("beta", "192.0.2.11")],
         "records": [], "repos": {"example-owner/app-template": {"full_name": "example-owner/app-template", "is_template": True,
-                                                             "private": False, "default_branch": "main"}},
+                                                             "private": False, "default_branch": "main",
+                                                             "_files": {"docker-compose.yml": TEMPLATE_COMPOSE}}},
         "redirects": {}, "gh_keys": {}, "hooks": {},
         "projects": [], "keys": [], "apps": [], "dbs": [], "envs": {}, "deps": [],
         "dbstor": {}, "dbenvs": {}, "dbmeta": {},  # per database uuid: storages, env variables, what the first start saw
@@ -154,7 +166,7 @@ def coolify(m, p, body, query):
         a = find(st["apps"], r.group(1), "Application")
         need_fields(body, FIELDS["app_update"])
         check_app_types(body)
-        a.update(body)
+        update_app(a, body)
         return 200, {"uuid": a["uuid"]}
     r = re.fullmatch(r"/applications/([\w-]+)/envs", p)
     if r:
@@ -221,6 +233,7 @@ def coolify(m, p, body, query):
             return 200, {"deployments": [{"message": f"Database {db['name']} started.", "resource_uuid": db["uuid"], "deployment_uuid": None}]}
         a = find(st["apps"], body.get("uuid", ""), "Application") if isinstance(body, dict) else None
         x = {"deployment_uuid": uid(), "application_uuid": a["uuid"], "status": "queued", "polls": 0, "created_at": ts()}
+        load_compose(a, x)
         st["deps"].append(x)
         return 200, {"deployments": [{"message": f"Application {a['name']} deployment queued.",
                                       "resource_uuid": a["uuid"], "deployment_uuid": x["deployment_uuid"]}]}
@@ -236,7 +249,7 @@ def coolify(m, p, body, query):
         if d["status"] == "queued":
             d["status"] = "in_progress"
         elif d["status"] == "in_progress":
-            d["status"] = st["ctl"]["deploy_result"]
+            d["status"] = d.get("_result") or st["ctl"]["deploy_result"]
         return 200, pub(d, ("polls",))
     raise Err(404, {"message": "Not found."})
 
@@ -375,14 +388,103 @@ def db_sub(m, d, what, sub, body):  # /databases/<uuid>/storages and /databases/
 def check_app_types(b):
     want_types(b, ints=["health_check_port", "health_check_return_code", "health_check_start_period", "health_check_interval",
                         "health_check_retries", "health_check_timeout"],
-               bools=["is_auto_deploy_enabled", "instant_deploy", "health_check_enabled", "autogenerate_domain"],
+               bools=["is_auto_deploy_enabled", "instant_deploy", "health_check_enabled", "autogenerate_domain", "connect_to_docker_network"],
                strs=["name", "git_repository", "git_branch", "domains", "ports_exposes", "health_check_path",
                      "health_check_host", "health_check_method", "health_check_scheme", "health_check_type",
-                     "manual_webhook_secret_github", "build_pack"])
+                     "manual_webhook_secret_github", "build_pack", "docker_compose_location"])
     if "build_pack" in b and b["build_pack"] not in ("nixpacks", "static", "dockerfile", "dockercompose"):
         raise Err(422, {"message": "Validation failed.", "errors": {"build_pack": "invalid"}})
     if "ports_exposes" in b and not re.fullmatch(r"\d+(,\d+)*", b["ports_exposes"]):
         raise Err(422, {"message": "Validation failed.", "errors": {"ports_exposes": "invalid"}})
+
+
+def domain_conflict(urls, own):
+    for a in S["apps"]:
+        if a["uuid"] == own:
+            continue
+        used = (a.get("fqdn") or "").split(",") + [e.get("domain", "") for e in json.loads(a.get("docker_compose_domains") or "{}").values()]
+        for u in urls:
+            if u in used:
+                raise Err(409, {"message": "Domain conflicts.", "warning": "used by " + a["name"]})
+
+
+def compose_domains(items, own):
+    """docker_compose_domains as the controller validates and stores it: a JSON text keyed by service, without ports
+    (a port goes to domain_port_overrides, which the API does not show)."""
+    if items is None:
+        return None, {}
+    if not isinstance(items, list):
+        raise Err(422, {"message": "Validation failed.", "errors": {"docker_compose_domains": "must be an array"}})
+    out, over, urls = {}, {}, []
+    for it in items:
+        if not isinstance(it, dict) or set(it) - {"name", "domain", "redirect"}:
+            raise Err(422, {"message": "Validation failed.", "errors": {"docker_compose_domains": "An item in the docker_compose_domains array has invalid fields. Only name, domain, and redirect fields are supported."}})
+        if not isinstance(it.get("name"), str) or not it["name"]:
+            raise Err(422, {"message": "Validation failed.", "errors": {"docker_compose_domains.*.name": "required"}})
+        if not isinstance(it.get("domain"), str) or not re.fullmatch(r"https?://[A-Za-z0-9.-]+(:\d+)?(/\S*)?", it["domain"]):
+            raise Err(422, {"message": "Validation failed.", "errors": {"docker_compose_domains.*.domain": "invalid"}})
+        if it.get("redirect") not in (None, "www", "non-www", "both"):
+            raise Err(422, {"message": "Validation failed.", "errors": {"docker_compose_domains.*.redirect": "invalid"}})
+        m = re.fullmatch(r"(https?://[A-Za-z0-9.-]+)(?::(\d+))?(/\S*)?", it["domain"])
+        plain = m.group(1) + (m.group(3) or "")
+        if m.group(2):
+            over[plain] = int(m.group(2))
+        urls.append(plain)
+        e = {"domain": plain}
+        if it.get("redirect"):
+            e["redirect"] = it["redirect"]
+        out[it["name"]] = e
+    if len(set(urls)) != len(urls):
+        raise Err(422, {"message": "Validation failed.", "errors": {"docker_compose_domains": "conflicting URLs"}})
+    domain_conflict(urls, own)
+    return json.dumps(out), over
+
+
+def compose_services(a):
+    import yaml  # PyYAML comes with ansible
+    return list((yaml.safe_load(a["_docker_compose_raw"]) or {}).get("services") or {}) if a.get("_docker_compose_raw") else []
+
+
+def update_app(a, b):
+    """PATCH /applications/{uuid} (update_by_uuid): the checks that matter for the switch to Docker Compose."""
+    if a.get("build_pack") == "dockercompose" and "domains" in b:
+        raise Err(422, {"message": "Validation failed.", "errors": {"domains": "The domains field cannot be used for dockercompose applications. Use docker_compose_domains instead to set domains for individual services."}})
+    b = dict(b)
+    cd = None
+    if "docker_compose_domains" in b:
+        if not a.get("_docker_compose_raw"):  # the compose file is read at deploy time only
+            raise Err(422, {"message": "Validation failed.", "errors": {"docker_compose_domains": "Cannot set docker_compose_domains without docker_compose_raw. Reload the compose file from the git repository first."}})
+        cd = compose_domains(b.pop("docker_compose_domains"), a["uuid"])
+    if "connect_to_docker_network" in b:
+        a.setdefault("_settings", {})["connect_to_docker_network"] = b.pop("connect_to_docker_network")
+    if "domains" in b:
+        b["fqdn"] = b.pop("domains")
+    if b.get("build_pack") and b["build_pack"] != a.get("build_pack"):
+        if a.get("build_pack") == "dockercompose":
+            a["docker_compose_domains"], a["_docker_compose_raw"] = None, None
+        if b["build_pack"] == "dockercompose":
+            a.setdefault("docker_compose_location", "/docker-compose.yaml")
+    a.update(b)
+    if cd and cd[0]:  # only services of the compose file are kept
+        kept = {k: v for k, v in json.loads(cd[0]).items() if k in compose_services(a)}
+        if kept:
+            a["docker_compose_domains"], a["_domain_port_overrides"] = json.dumps(kept), cd[1]
+
+
+def load_compose(a, dep):
+    """Coolify reads the compose file from the repository when it deploys; a missing file fails the deployment."""
+    if a.get("build_pack") != "dockercompose":
+        return
+    m = re.search(r"[:/]([\w.-]+/[\w.-]+?)(?:\.git)?$", a.get("git_repository", ""))
+    repo = S["repos"].get(m.group(1) if m else "", {})
+    f = repo.get("_files", {}).get(a.get("docker_compose_location", "/docker-compose.yaml").lstrip("/"))
+    if f is None:
+        dep["_result"] = "failed"
+        return
+    a["_docker_compose_raw"] = f
+    if a.get("docker_compose_domains"):  # reconcileDockerComposeDomains: addresses of services that do not exist are dropped
+        d = {k: v for k, v in json.loads(a["docker_compose_domains"]).items() if k in compose_services(a)}
+        a["docker_compose_domains"] = json.dumps(d) if d else None
 
 
 def create_app(b):
@@ -398,12 +500,21 @@ def create_app(b):
         raise Err(404, {"message": "Environment not found."})
     find([{"uuid": s["uuid"]} for s in st["servers"]], b["server_uuid"], "Server")
     find(st["keys"], b["private_key_uuid"], "Private Key")
+    compose = b["build_pack"] == "dockercompose"
+    if compose and "domains" in b:  # ApplicationsController: top-level domains are never routed for compose
+        raise Err(422, {"message": "Validation failed.", "errors": {"domains": "The domains field cannot be used for dockercompose applications. Use docker_compose_domains instead to set domains for individual services."}})
     if b.get("domains"):
-        for a in st["apps"]:
-            if b["domains"] in (a.get("fqdn") or "").split(","):
-                raise Err(409, {"message": "Domain conflicts.", "warning": "used by " + a["name"]})
+        domain_conflict(b["domains"].split(","), None)
     a = dict(b, uuid=uid(), fqdn=b.get("domains"), status="exited")
     a.pop("domains", None)
+    a.pop("connect_to_docker_network", None)
+    a["_settings"] = {"connect_to_docker_network": b.get("connect_to_docker_network", False)}
+    if compose:
+        a["ports_exposes"] = "80"  # set by the controller for compose
+        a.setdefault("docker_compose_location", "/docker-compose.yaml")
+        a.pop("docker_compose_domains", None)
+        a["docker_compose_domains"], a["_domain_port_overrides"] = compose_domains(b.get("docker_compose_domains"), None)
+        a["_docker_compose_raw"] = None  # read from the repository by the first deployment
     st["apps"].append(a)
     st["envs"][a["uuid"]] = []
     if b.get("instant_deploy"):
@@ -487,6 +598,8 @@ def repo_of(o, n, must=True):
 
 def gh_api(path, method, body):
     st = S
+    path, _, qs = path.partition("?")
+    query = parse_qs(qs)
     parts = path.split("/")
     if parts[0] != "repos" or len(parts) < 3:
         raise GhFail(404)
@@ -503,7 +616,8 @@ def gh_api(path, method, body):
             raise GhFail(422, "name already exists on this account")
         full = "example-owner/" + body["name"]
         st["repos"][full] = {"full_name": full, "private": bool(body.get("private", False)), "default_branch": "main",
-                             "template_repository": {"full_name": "example-owner/app-template"}}
+                             "template_repository": {"full_name": "example-owner/app-template"},
+                             "_files": dict(st["repos"]["example-owner/app-template"].get("_files", {}))}
         return st["repos"][full]
     if (o, n) == ("example-owner", "app-template") and not st["ctl"]["gh_template_visible"]:
         raise GhFail(404)
@@ -517,7 +631,16 @@ def gh_api(path, method, body):
         if method != "GET":
             raise GhFail(404)
         r = dict(r, temp_clone_token="dummyclonetoken")  # GitHub returns one for private repositories
-        return pub(r, ("is_template",)) if full != "example-owner/app-template" else dict(r, is_template=st["ctl"]["gh_template"])
+        return pub(r, ("is_template",)) if full != "example-owner/app-template" else pub(dict(r, is_template=st["ctl"]["gh_template"]))
+    if rest[:1] == ["contents"] and method == "GET":  # GET /repos/{o}/{r}/contents/{path}?ref=: base64 in 60 character lines, like GitHub
+        ref = (query.get("ref") or [r["default_branch"]])[0]
+        fpath = "/".join(rest[1:])
+        if ref != r["default_branch"] or fpath not in r.get("_files", {}):
+            raise GhFail(404)
+        data = r["_files"][fpath].encode()
+        b64 = base64.b64encode(data).decode()
+        return {"type": "file", "encoding": "base64", "name": fpath.split("/")[-1], "path": fpath, "size": len(data),
+                "sha": "0" * 40, "content": "".join(b64[i:i + 60] + "\n" for i in range(0, len(b64), 60))}
     keys = st["gh_keys"].setdefault(full, [])
     hooks = st["hooks"].setdefault(full, [])
     if rest == ["keys"]:

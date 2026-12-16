@@ -252,6 +252,12 @@
       | selectattr('fqdn', 'defined') | selectattr('fqdn', 'string')
       | selectattr('fqdn', 'search', '(^|,)(https?://)?' ~ (new_app_domain | regex_escape) ~ '(:[0-9]+)?(/[^,]*)?(,|$)')
       | map(attribute='name') | list }}
+    # A compose application keeps its addresses per service, as a JSON text.
+    new_app_compose_domain_users: >-
+      {{ coolify_server_resp.json | rejectattr('name', 'equalto', new_app_resource)
+      | selectattr('docker_compose_domains', 'defined') | selectattr('docker_compose_domains', 'string')
+      | selectattr('docker_compose_domains', 'search', 'https?://' ~ (new_app_domain | regex_escape) ~ '(:[0-9]+)?(/[^",]*)?[",]')
+      | map(attribute='name') | list }}
   no_log: true
 
 - name: Preflight | Coolify databases
@@ -279,10 +285,10 @@
 
 - name: Preflight | the domain is not used by another application
   ansible.builtin.assert:
-    that: new_app_domain_users | length == 0
+    that: (new_app_domain_users + new_app_compose_domain_users) | length == 0
     quiet: true
     fail_msg: >-
-      {{ new_app_domain }} is already used by the Coolify application(s) {{ new_app_domain_users | join(', ') }}:
+      {{ new_app_domain }} is already used by the Coolify application(s) {{ (new_app_domain_users + new_app_compose_domain_users) | join(', ') }}:
       delete that application in the panel first (the API token cannot delete)
 
 - name: Preflight | Coolify environment of an existing project
@@ -331,7 +337,86 @@
     fail_msg: >-
       Coolify application {{ new_app_resource }} serves '{{ new_app_apps[0].fqdn | default('', true) }}', expected also
       https://{{ new_app_domain }}: add that domain in the panel
-  when: new_app_apps | length == 1
+  when: new_app_apps | length == 1 and new_app_apps[0].build_pack | default('') != new_app_compose_pack
+
+# ---- how the application is built (Docker Compose, specs/11-app-services) ----
+# create: no application yet. switch: it builds from a Dockerfile (the apps made before compose) and is changed in
+# place. domains: it is already compose, cut off before the address was set. ready: nothing to do. Anything else
+# is somebody else's setting, which this command never overwrites silently.
+- name: Preflight | the stored settings of the application
+  ansible.builtin.set_fact:
+    new_app_stored_pack: "{{ new_app_apps[0].build_pack | default('') if new_app_apps | length == 1 else '' }}"
+    new_app_stored_location: "{{ new_app_apps[0].docker_compose_location | default('', true) if new_app_apps | length == 1 else '' }}"
+    new_app_stored_domains_text: "{{ new_app_apps[0].docker_compose_domains | default('', true) if new_app_apps | length == 1 else '' }}"
+  no_log: true
+
+# Coolify returns the addresses as a JSON text ({"web": {"domain": "https://..."}}), or nothing.
+- name: Preflight | the stored addresses of the services
+  ansible.builtin.set_fact:
+    new_app_stored_domains: >-
+      {{ (new_app_stored_domains_text | from_json) if new_app_stored_domains_text is string and new_app_stored_domains_text | length > 0
+      else new_app_stored_domains_text }}
+  no_log: true
+
+- name: Preflight | the stored addresses are a mapping
+  ansible.builtin.set_fact:
+    new_app_stored_domains: "{{ new_app_stored_domains if new_app_stored_domains is mapping else {} }}"
+  no_log: true
+
+- name: Preflight | what to do with the application
+  ansible.builtin.set_fact:
+    new_app_compose_state: >-
+      {{ 'create' if new_app_apps | length == 0
+      else 'switch' if new_app_stored_pack == 'dockerfile'
+      else 'refuse' if new_app_stored_pack != new_app_compose_pack or new_app_stored_location != new_app_compose_location
+      else 'domains' if new_app_stored_domains | length == 0
+      else 'ready' if (new_app_stored_domains | list == [new_app_compose_service]
+      and (new_app_stored_domains[new_app_compose_service].domain | default('')).split(',') == [new_app_compose_url])
+      else 'refuse' }}
+
+- name: Preflight | the application's build settings are ours to change
+  ansible.builtin.assert:
+    that: new_app_compose_state != 'refuse'
+    quiet: true
+    fail_msg: >-
+      Coolify application {{ new_app_resource }} has build pack '{{ new_app_stored_pack }}', compose file
+      '{{ new_app_stored_location }}' and compose addresses '{{ new_app_stored_domains | to_json }}'. This command only
+      creates or switches an application to build pack {{ new_app_compose_pack }}, file {{ new_app_compose_location }},
+      service {{ new_app_compose_service }} at {{ new_app_compose_url }} (from a Dockerfile it switches in place).
+      It never overwrites other settings: change them in {{ new_app_panel_url }} or delete the application there. Nothing was changed
+
+# The repository is read before the first write, so that no VPS is switched to a file that is not there. A repository
+# that does not exist yet is generated from the template, so it gets the template's file.
+- name: Preflight | the compose file in the repository
+  ansible.builtin.include_tasks: gh.yml
+  vars:
+    new_app_gh:
+      args:
+        - "repos/{{ new_app_repo if new_app_repo_exists | bool else new_app_template_repo }}/contents{{ new_app_compose_location }}?ref={{ new_app_branch }}"
+      allow_missing: true
+  when: new_app_compose_state != 'ready'
+
+- name: Preflight | the compose file's services
+  ansible.builtin.set_fact:
+    new_app_repo_compose_file: "{{ new_app_gh_resp.json.type | default('') == 'file' and new_app_gh_resp.json.encoding | default('') == 'base64' }}"
+    new_app_repo_compose_services: >-
+      {{ ((new_app_gh_resp.json.content | b64decode | from_yaml).services | default({}, true)) | list
+      if new_app_gh_resp.json.type | default('') == 'file' and new_app_gh_resp.json.encoding | default('') == 'base64' else [] }}
+  no_log: true
+  when: new_app_compose_state != 'ready'
+
+- name: Preflight | the repository has the compose file with the web service
+  ansible.builtin.assert:
+    that:
+      - new_app_repo_compose_file | bool
+      - new_app_compose_service in new_app_repo_compose_services
+    quiet: true
+    fail_msg: >-
+      {{ new_app_repo if new_app_repo_exists | bool else new_app_template_repo }} has no file {{ new_app_compose_location }}
+      with a service '{{ new_app_compose_service }}' on branch {{ new_app_branch }} (file found: {{ new_app_repo_compose_file | bool }},
+      services: {{ new_app_repo_compose_services | join(', ') }}). Add it (app-template has one) and run this again,
+      so that no VPS is switched to a file that is not there. Nothing was changed
+  when: new_app_compose_state != 'ready'
 
 - name: Preflight | variables of the application
   ansible.builtin.include_tasks: coolify_api.yml

@@ -6,6 +6,11 @@ new_app_resource: "app-{{ app_name }}"
 new_app_db_resource: "app-{{ app_name }}-db"
 new_app_key_name: "app-{{ app_name }}-deploy"
 new_app_environment: production
+# The address as Coolify stores it (without the port), and as it is sent (the port tells Traefik where the service listens).
+new_app_compose_url: "https://{{ new_app_domain }}"
+new_app_compose_domains_wanted:
+  - name: "{{ new_app_compose_service }}"
+    domain: "{{ new_app_compose_url }}:{{ new_app_compose_port }}"
 # Mounts of the database container (specs/4-postgres-backups/contracts/database-setup.md).
 new_app_db_mounts_wanted:
   - type: file

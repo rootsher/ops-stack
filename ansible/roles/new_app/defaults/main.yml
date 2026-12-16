@@ -31,13 +31,13 @@ new_app_postgres_conf: |
   archive_command = '{{ new_app_backup_mount }}/archive-wal "%p"'
   shared_preload_libraries = 'pg_stat_statements'
 
-# Coolify waits start_period, then polls up to retries times every interval seconds. The window
-# (30 + 36 * 5 = 210 s) must cover the migrator's database retries (up to about 70 s) and the
-# migrations that run at container start. The host is 127.0.0.1: the server listens on IPv4 only.
-new_app_health_start_period: 30
-new_app_health_interval: 5
-new_app_health_retries: 36
-new_app_health_timeout: 5
+# The app is described by a Docker Compose file in its repository (specs/11-app-services). Coolify takes the
+# service healthchecks from that file, so the application has no health_check_* settings of its own.
+new_app_compose_location: /docker-compose.yml
+new_app_compose_pack: dockercompose
+# The one service this tool knows: it gets the public address. Its port is the contract's (HTTP on 0.0.0.0:3000).
+new_app_compose_service: web
+new_app_compose_port: 3000
 
 # Polling: retries * delay seconds.
 new_app_db_retries: 60
