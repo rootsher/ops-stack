@@ -318,12 +318,19 @@ sequenceDiagram
   CO->>OLD: SSH: stop the old services
   B->>TR: GET the app address
   TR->>PH: no app router left: catch-all with priority 1
-  PH-->>B: 503, Retry-After 15, Cache-Control no-store
+  PH-->>B: 503 page "We're deploying a new version", no-store
+  B->>B: the page asks again every 5 s
   CO->>NEW: SSH: start the new services
   NEW-->>CO: web: /api/health, then /api/ready
   B->>TR: GET the app address
-  TR->>NEW: web
+  TR->>NEW: web: not 503 any more, the page reloads itself
 ```
+
+<img src="docs/images/placeholder.jpg" alt="The deploy placeholder: We're deploying a new version" width="480">
+
+The visitor sees a page that says a new version is being deployed. It checks the address every 5 seconds and reloads
+itself as soon as the app answers, so nobody has to press anything. The status stays 503 with `Retry-After`, which
+tells browsers, Cloudflare and search engines that the break is temporary and must not be cached.
 
 The placeholder runs on every app VPS, and it does not need the ops-stack machine: a stopped app still shows it. A new
 version that fails its checks stays down behind the placeholder until a fix is pushed; there is no automatic rollback

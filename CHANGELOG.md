@@ -12,6 +12,7 @@ in `specs/<number>-*/`, decisions in [docs/adr/](docs/adr/).
   `docker-compose.yml` describes its services and Coolify knows only `web`. `app-template` ships a gateway (Caddy),
   `next`, a `worker` for background and scheduled jobs (pg-boss in the app's own database, with a process count set by
   variables) and `realtime` for WebSockets (socket.io, anonymous, same-origin only).
+- Deploy placeholder page in English ("We're deploying a new version") that reloads itself when the app is back.
 - Deploy placeholder on every app VPS: while an app's services are replaced, its address answers 503 with
   `Retry-After: 15` and `Cache-Control: no-store`, without the ops-stack machine.
 - Queue statistics on the dashboard: `monitoring.pgboss_stats()` counts jobs per queue and state from the database,
