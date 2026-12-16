@@ -56,15 +56,15 @@
 
 ## Phase 6: Migracja `demo` i weryfikacja (US1-US5)
 
-- [ ] T019 `baseline.yml -l demo` (zaślepka, statystyki), krok 1 `quickstart.md`
-- [ ] T020 Scalenie szablonu, push kodu szablonu do `app-demo`, `new-app.yml -l demo`, kroki 2-10 `quickstart.md` z wynikami w pliku
+- [X] T019 `baseline.yml -l demo` (zaślepka, statystyki), krok 1 `quickstart.md`
+- [X] T020 Scalenie szablonu, push kodu szablonu do `app-demo`, `new-app.yml -l demo`, kroki 2-10 `quickstart.md` z wynikami w pliku
 
 ## Phase 7: Dokumentacja (US6) i przegląd
 
 - [X] T021 [P] [US6] `docs/adr/0018-app-services-in-compose.md`, `docs/adr/README.md`
-- [ ] T022 [US6] `APP_CONTRACT.md` według contracts/app-services.md; `SETUP.md`, `NOTES.md`, `ansible/NOTES.md`, `CHANGELOG.md`
-- [ ] T023 [US6] `README.md`: diagramy Architecture, Deploy, Observability z bramą i usługami; nowa sekcja z diagramami usług, konsumenta, crona, skalowania, realtime i wdrożenia z zaślepką; zrzuty nowych paneli w `docs/images/`
-- [ ] T024 Przegląd kodu i bezpieczeństwa, poprawki
+- [X] T022 [US6] `APP_CONTRACT.md` według contracts/app-services.md; `SETUP.md`, `NOTES.md`, `ansible/NOTES.md`, `CHANGELOG.md`
+- [X] T023 [US6] `README.md`: diagramy Architecture, Deploy, Observability z bramą i usługami; nowa sekcja z diagramami usług, konsumenta, crona, skalowania, realtime i wdrożenia z zaślepką; zrzuty nowych paneli w `docs/images/` (zrzuty do odświeżenia po imporcie dashboardu: lista w opisie PR)
+- [X] T024 Przegląd kodu i bezpieczeństwa, poprawki
 
 ## Zależności
 
