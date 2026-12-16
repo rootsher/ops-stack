@@ -1,0 +1,7 @@
+feature: 11-app-services
+category: infrastructure
+mode: manual
+stage: specified
+approvals:
+  plan: pending
+issue: 11
