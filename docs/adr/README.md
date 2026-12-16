@@ -22,3 +22,4 @@ Format and rules: [ADR-0001](0001-record-architecture-decisions.md). New record:
 | [0015](0015-proxy-metrics-and-access-logs.md) | Traefik metrics and access logs with client addresses | 2026-12-15 | Accepted |
 | [0016](0016-traces-and-browser-telemetry.md) | Traces through Alloy on a fixed local address, Faro from the browser | 2026-12-15 | Accepted |
 | [0017](0017-postgres-monitoring.md) | PostgreSQL metrics and slow queries through a read-only role | 2026-12-15 | Accepted |
+| [0018](0018-app-services-in-compose.md) | App services in a compose file behind one gateway, jobs in Postgres | 2026-12-16 | Accepted |
